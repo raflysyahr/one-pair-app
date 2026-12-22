@@ -11,21 +11,31 @@ concurrency:
 
 jobs:
   web:
-    name: Tests, typecheck & web build
+    name: Security tests, regression tests & web build
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - name: Install locked project dependencies
+        run: npm ci
       - name: Install temporary test tools
         run: npm install --no-save --package-lock=false vitest@4.0.16 fake-indexeddb@6.2.4
-      - name: Run automated tests
-        run: npx vitest run
-      - run: npm run typecheck
-      - run: npx vite build
+
+      # Stage-specific tests make failures easier to locate in the Actions log.
+      - name: Stage 1 — local data deletion and recovery tests
+        run: npx vitest run tests/space-destroy.test.ts tests/unpair-space.test.ts --reporter=verbose
+      - name: Stage 2 — P2P payload and location validation tests
+        run: npx vitest run tests/p2p-validation.test.ts --reporter=verbose
+      - name: Full regression test suite
+        run: npx vitest run --reporter=dot
+      - name: TypeScript typecheck
+        run: npm run typecheck
+      - name: Production web build
+        run: npx vite build
       - name: CHANGELOG has an entry for the current version or Unreleased
         run: node scripts/changelog.mjs --check
 
@@ -33,14 +43,17 @@ jobs:
     name: Android debug APK
     runs-on: ubuntu-latest
     needs: web
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm run build:android
+      - name: Install locked project dependencies
+        run: npm ci
+      - name: Build Android web assets
+        run: npm run build:android
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -49,7 +62,8 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
-      - run: npx cap sync android
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
       - name: Assemble debug APK
         working-directory: android
         run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
