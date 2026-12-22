@@ -83,3 +83,18 @@ export const isLocationPayload = (value: unknown): value is {
     (loc.label === undefined || (typeof loc.label === 'string' && loc.label.length <= 80))
   )
 }
+
+/** Validate the first mutual-authentication challenge exchanged inside a private room. */
+export const isPeerHandshakeHello = (value: unknown): value is {nonce: string; device: string} => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const hello = value as Record<string, unknown>
+  return typeof hello.nonce === 'string' && /^[0-9a-f]{32}$/.test(hello.nonce) &&
+    typeof hello.device === 'string' && /^[0-9a-z]{16}$/.test(hello.device)
+}
+
+/** HMAC-SHA256 proof must be exactly 32 bytes represented as lowercase hex. */
+export const isPeerHandshakeProof = (value: unknown): value is {mac: string} => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const proof = value as Record<string, unknown>
+  return typeof proof.mac === 'string' && /^[0-9a-f]{64}$/.test(proof.mac)
+}
