@@ -9,13 +9,38 @@ import {useActiveSpace, useSpaceVersion} from '../lib/spaces'
 import {fmtAgo, haversineKm} from '../lib/util'
 import type {Profile} from '../lib/identity'
 
-const pin = (p: Profile) =>
-  L.divIcon({
+const pin = (profile: Profile) => {
+  // Profile data is synchronized from the paired device. Never interpolate it into HTML.
+  const root = document.createElement('div')
+  root.className = 'map-pin'
+
+  const avatar = typeof profile?.avatar === 'string' ? profile.avatar.trim() : ''
+  const safeAvatar =
+    avatar.startsWith('https://') ||
+    /^data:image\/(png|jpeg|webp|gif);base64,/i.test(avatar)
+
+  if (safeAvatar) {
+    const img = document.createElement('img')
+    img.alt = ''
+    img.referrerPolicy = 'no-referrer'
+    img.src = avatar
+    img.style.width = '100%'
+    img.style.height = '100%'
+    img.style.borderRadius = '50%'
+    img.style.objectFit = 'cover'
+    root.appendChild(img)
+  } else {
+    const emoji = typeof profile?.emoji === 'string' ? profile.emoji.slice(0, 16) : '🙂'
+    root.textContent = emoji || '🙂'
+  }
+
+  return L.divIcon({
     className: '',
-    html: `<div class="map-pin">${p.avatar ? `<img src="${p.avatar}" style="width:100%;height:100%;border-radius:50%;object-fit:cover"/>` : p.emoji}</div>`,
+    html: root,
     iconSize: [44, 44],
     iconAnchor: [22, 22]
   })
+}
 
 export default function MapScreen() {
   const space = useActiveSpace()
