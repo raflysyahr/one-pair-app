@@ -71,7 +71,7 @@ export default function MapScreen() {
 
   const rawMe = space?.locations.get(space.me)
   const rawPeer = space?.locations.get(space.peer)
-  const me = isLocationPayload(rawMe) ? rawMe : undefined
+  const me = isLocationPayload(rawMe) && rawMe.sharing ? rawMe : undefined
   const peer = isLocationPayload(rawPeer) ? rawPeer : undefined
 
   useEffect(() => {
