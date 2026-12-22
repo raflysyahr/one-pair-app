@@ -7,7 +7,7 @@ import {iceServers} from './settings'
 import {getMedia, hasMedia, putMedia} from './idb'
 import {fromB64, todayKey, toHex, uid} from './util'
 import {CallController} from './call'
-import {isCallSignalPayload, isMediaId, isMediaMetadata, isMediaRequest, isPresencePayload, MAX_MEDIA_BYTES, MAX_STATE_VECTOR_BYTES, MAX_UPDATE_BYTES, toBinary} from './p2p-validation'
+import {isCallSignalPayload, isPeerHandshakeHello, isPeerHandshakeProof, isMediaId, isMediaMetadata, isMediaRequest, isPresencePayload, MAX_MEDIA_BYTES, MAX_STATE_VECTOR_BYTES, MAX_UPDATE_BYTES, toBinary} from './p2p-validation'
 import type {
   DailyEntry,
   DailyPhoto,
@@ -162,12 +162,12 @@ export class Space {
           const myNonce = toHex(crypto.getRandomValues(new Uint8Array(16)))
           await send({nonce: myNonce, device: me})
           const {data: hello} = await receive()
-          const h = hello as {nonce: string; device: string}
-          if (!h || h.device !== peer) throw new Error('unknown device')
+          if (!isPeerHandshakeHello(hello) || hello.device !== peer) throw new Error('unknown device')
+          const h = hello
           await send({mac: await hmacHex(authKey, `${h.nonce}|${me}`)})
           const {data: proof} = await receive()
           const expected = await hmacHex(authKey, `${myNonce}|${peer}`)
-          if (!timingSafeEqual((proof as {mac: string}).mac ?? '', expected)) throw new Error('bad proof')
+          if (!isPeerHandshakeProof(proof) || !timingSafeEqual(proof.mac, expected)) throw new Error('bad proof')
         }
       }
     )
