@@ -2,10 +2,15 @@ import {isNative, withSystemUi} from './platform'
 import type {Space} from './space'
 import {createStore} from './store'
 import {haversineKm} from './util'
+import {isLocationFix, isLocationPayload} from './p2p-validation'
 
 type Fix = {lat: number; lng: number; acc: number}
 
-export const getPosition = (): Promise<Fix> => withSystemUi(getPositionRaw)
+export const getPosition = async (): Promise<Fix> => {
+  const fix = await withSystemUi(getPositionRaw)
+  if (!isLocationFix(fix)) throw new Error('The device returned invalid location coordinates')
+  return fix
+}
 
 const getPositionRaw = async (): Promise<Fix> => {
   if (isNative) {
@@ -35,9 +40,11 @@ export const startLiveShare = async (space: Space) => {
   const write = (f: Fix) => {
     const moved = lastFix ? haversineKm(lastFix, f) * 1000 : Infinity
     if (moved < 40 && Date.now() - lastWrite < 120_000) return
-    lastWrite = Date.now()
+    const payload = {...f, ts: Date.now(), sharing: true}
+    if (!isLocationPayload(payload)) return
+    lastWrite = payload.ts
     lastFix = f
-    space.locations.set(space.me, {...f, ts: Date.now(), sharing: true})
+    space.locations.set(space.me, payload)
   }
   if (isNative) {
     const {Geolocation} = await import('@capacitor/geolocation')
@@ -63,8 +70,9 @@ const stopWatch = (id: string) => {
 export const stopLiveShare = (space: Space) => {
   stopWatch(space.pair.id)
   liveShare.set(s => ({active: {...s.active, [space.pair.id]: false}}))
-  const cur = space.locations.get(space.me)
-  if (cur) space.locations.set(space.me, {...cur, sharing: false})
+  // Remove the precise coordinates from the shared document instead of retaining
+  // an old location with sharing=false on the partner's device.
+  space.locations.delete(space.me)
 }
 
 export const fmtDistance = (km: number) => (km < 1 ? `${Math.round(km * 1000)} m` : km < 100 ? `${km.toFixed(1)} km` : `${Math.round(km).toLocaleString()} km`)
