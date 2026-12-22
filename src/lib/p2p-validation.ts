@@ -76,8 +76,8 @@ export const isLocationPayload = (value: unknown): value is {
 } => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const loc = value as Record<string, unknown>
+  if (!isLocationFix(value)) return false
   return (
-    isLocationFix(loc) &&
     typeof loc.ts === 'number' && Number.isFinite(loc.ts) && loc.ts > 0 && loc.ts <= Date.now() + 5 * 60_000 &&
     typeof loc.sharing === 'boolean' &&
     (loc.label === undefined || (typeof loc.label === 'string' && loc.label.length <= 80))
