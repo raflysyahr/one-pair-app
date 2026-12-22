@@ -3,6 +3,12 @@ import {beforeEach, describe, expect, it, vi} from 'vitest'
 const fixtures = vi.hoisted(() => new Map<string, {mediaIds: string[]; destroyError?: Error; destroy: ReturnType<typeof vi.fn>}>())
 
 vi.mock('../src/lib/space', () => ({
+  deleteSpaceDatabase: async (id: string) => new Promise<void>((resolve, reject) => {
+    const req = indexedDB.deleteDatabase(`onepair-${id}`)
+    req.onsuccess = () => resolve()
+    req.onerror = () => reject(req.error)
+    req.onblocked = () => reject(new Error('database is blocked'))
+  }),
   Space: class {
     pair: {id: string; peerDevice: string}
     profiles = {get: () => undefined}
@@ -41,7 +47,23 @@ beforeEach(() => {
   syncSpaces()
 })
 
+const createDatabase = (name: string) => new Promise<void>((resolve, reject) => {
+  const req = indexedDB.open(name)
+  req.onsuccess = () => { req.result.close(); resolve() }
+  req.onerror = () => reject(req.error)
+})
+
+const databaseExists = async (name: string) =>
+  (await indexedDB.databases()).some(database => database.name === name)
+
 describe('unpairSpace', () => {
+  it('deletes persisted data even when the Space instance is not loaded', async () => {
+    await createDatabase('onepair-unloaded-pair')
+    expect(await databaseExists('onepair-unloaded-pair')).toBe(true)
+    await unpairSpace('unloaded-pair')
+    expect(await databaseExists('onepair-unloaded-pair')).toBe(false)
+  })
+
   it('deletes unshared media but preserves media referenced by another pair', async () => {
     fixtures.set('pair-a', {mediaIds: ['media-private', 'media-shared'], destroy: vi.fn()})
     fixtures.set('pair-b', {mediaIds: ['media-shared'], destroy: vi.fn()})
