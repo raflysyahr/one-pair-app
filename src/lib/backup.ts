@@ -1,4 +1,3 @@
-import * as Y from 'yjs'
 import {hkdfHex, open, pbkdf2Hex, seal} from './crypto'
 import {addPair, identity, removePair} from './identity'
 import {saveBlob} from './media'
@@ -6,14 +5,18 @@ import {settings} from './settings'
 import type {Space} from './space'
 import {getSpace} from './spaces'
 import {fromB64, fromHex, todayKey, toB64} from './util'
-import {MAX_BACKUP_FILE_BYTES, validateBackupEnvelope, validateBackupPayload} from './backup-validation'
+import {isValidYjsUpdate, MAX_BACKUP_DOCUMENT_BYTES, MAX_BACKUP_FILE_BYTES, validateBackupEnvelope, validateBackupPayload} from './backup-validation'
 
 /** Password-encrypted backup of one pair (secret + shared document). Media re-syncs from the partner. */
 export const exportBackup = async (space: Space, pass: string) => {
   if (pass.length < 6) throw new Error('Backup password must contain at least 6 characters')
   const salt = toB64(crypto.getRandomValues(new Uint8Array(16)))
   const key = fromHex(await pbkdf2Hex(pass, salt))
-  const payload = JSON.stringify({pair: space.pair, profile: identity.get().profile, deviceId: identity.get().deviceId, doc: toB64(space.exportUpdate())})
+  const update = space.exportUpdate()
+  if (update.byteLength > MAX_BACKUP_DOCUMENT_BYTES) throw new Error('Backup document is too large to export')
+  const payloadData = {pair: space.pair, profile: identity.get().profile, deviceId: identity.get().deviceId, doc: toB64(update)}
+  if (!validateBackupPayload(payloadData)) throw new Error('Current pair data cannot be exported safely')
+  const payload = JSON.stringify(payloadData)
   const data = await seal(key, new TextEncoder().encode(payload))
   const blob = new Blob([JSON.stringify({app: 'onepair', v: 1, salt, data})], {type: 'application/json'})
   if (blob.size > MAX_BACKUP_FILE_BYTES) throw new Error('Backup is too large to export')
@@ -36,12 +39,7 @@ export const importBackup = async (file: File, pass: string) => {
 
   // Verify the pair secret and document independently before touching live app state.
   if ((await hkdfHex(fromB64(payload.pair.secret), 'id', 16)) !== payload.pair.id) throw new Error('Backup corrupted')
-  const checkDoc = new Y.Doc()
-  try {
-    Y.applyUpdate(checkDoc, payload.doc)
-  } finally {
-    checkDoc.destroy()
-  }
+  if (!isValidYjsUpdate(payload.doc)) throw new Error('Backup document is invalid')
 
   const existing = identity.get().pairs.find(p => p.id === payload.pair.id)
   if (existing && (existing.secret !== payload.pair.secret || existing.peerDevice !== payload.pair.peerDevice)) {
