@@ -1,3 +1,4 @@
+import * as Y from 'yjs'
 import type {PairRecord, Profile} from './identity'
 
 export const MAX_BACKUP_FILE_BYTES = 64 * 1024 * 1024
@@ -70,5 +71,18 @@ export const validateBackupPayload = (value: unknown): ValidatedBackupPayload | 
     ...(profile ? {profile} : {}),
     ...(typeof value.deviceId === 'string' ? {deviceId: value.deviceId} : {}),
     doc
+  }
+}
+
+/** Parse a Yjs update in isolation so malformed updates cannot touch the live document. */
+export const isValidYjsUpdate = (update: Uint8Array) => {
+  const doc = new Y.Doc()
+  try {
+    Y.applyUpdate(doc, update)
+    return true
+  } catch {
+    return false
+  } finally {
+    doc.destroy()
   }
 }
