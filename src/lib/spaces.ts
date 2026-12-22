@@ -1,7 +1,8 @@
 import {useSyncExternalStore} from 'react'
-import {identity, type PairRecord} from './identity'
+import {identity, removePair, type PairRecord} from './identity'
 import {settings} from './settings'
 import {Space} from './space'
+import {deleteMedia} from './idb'
 import {createStore} from './store'
 
 const spaces = new Map<string, Space>()
@@ -63,6 +64,31 @@ identity.subscribe(() => {
 
 export const allSpaces = () => [...spaces.values()]
 export const getSpace = (id: string) => spaces.get(id) ?? null
+
+/**
+ * Fully remove one pairing from this device. Shared media is deleted only when
+ * no remaining local space references it.
+ */
+export const unpairSpace = async (id: string) => {
+  const target = spaces.get(id)
+  const mediaIds = target?.referencedMediaIds() ?? new Set<string>()
+
+  // Close persistence/network handles and delete this pair's Yjs database first.
+  if (target) await target.destroy(true)
+
+  const stillReferenced = new Set<string>()
+  for (const [otherId, other] of spaces) {
+    if (otherId === id) continue
+    other.referencedMediaIds().forEach(mediaId => stillReferenced.add(mediaId))
+  }
+
+  for (const mediaId of mediaIds) {
+    if (!stillReferenced.has(mediaId)) await deleteMedia(mediaId)
+  }
+
+  // This updates identity only after local deletion has succeeded.
+  removePair(id)
+}
 
 export const useSpaceIds = () => registry.use(s => s.ids)
 
