@@ -11,6 +11,7 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 - Validate pairing rendezvous messages and encrypted welcome payloads before processing them.
 - Encrypt Android identity records (including pair secrets) with a non-exportable AES-256-GCM key held by Android Keystore; migrate legacy plaintext records only after encryption succeeds.
 - Authenticate encrypted identity records before loading them and preserve the stored ciphertext if decryption fails.
+- Validate backup format, cryptographic envelope, pair identity, profile and Yjs document before changing live restore state; reject oversized backup files.
 
 ## [1.2.2] - 2026-10-17
 
