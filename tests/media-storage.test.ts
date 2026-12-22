@@ -18,14 +18,12 @@ describe('local media storage validation', () => {
     await expect(putMedia('validthr', new Blob(['x'], {type: 'text/plain'}), 'bad\nname')).rejects.toThrow()
   })
 
-  it('rejects unsupported MIME metadata', async () => {
-    await expect(putMedia('validfou', new Blob(['x'], {type: 'text/html<script>'}))).rejects.toThrow()
-  })
-
   it('does not return corrupted records from IndexedDB', async () => {
     const {idbPut} = await import('../src/lib/idb')
     await idbPut('media', 'corrupt1', {blob: 'not-a-blob', mime: 'image/png'})
+    await idbPut('media', 'corrupt2', {blob: new Blob(['x'], {type: 'text/plain'}), mime: 'text/html<script>'})
     expect(await getMedia('corrupt1')).toBeUndefined()
+    expect(await getMedia('corrupt2')).toBeUndefined()
     expect(await hasMedia('corrupt1')).toBe(false)
   })
 })
