@@ -4,7 +4,7 @@ import {Donate} from '../components/Donate'
 import {Avatar, EmojiPicker, Seg, Sheet, StartPagePicker, Switch, TopBar} from '../components/ui'
 import {dailyImageUrl, GRADIENTS} from '../lib/content'
 import {exportBackup, importBackup} from '../lib/backup'
-import {identity, removePair, type Mode} from '../lib/identity'
+import {identity, type Mode} from '../lib/identity'
 import {avatarFromFile, compressImage, pickFiles} from '../lib/media'
 import {goTab, type Sub} from '../lib/nav'
 import {ensureNotifyPermission, ntfyTopicFor, toast} from '../lib/notify'
@@ -12,7 +12,7 @@ import {isNative, onAppVisibility} from '../lib/platform'
 import {nativeBridge} from '../lib/native'
 import {biometryAvailable, enrollWebBiometric, lockNow, setPin} from '../lib/security'
 import {ACCENTS, COMMUNITY_TURN, iceServers, settings, type IceServer, type LockMode, type ThemeName} from '../lib/settings'
-import {getSpace, reconnectAll, useActiveSpace, useSpaceIds, useSpaceVersion} from '../lib/spaces'
+import {getSpace, reconnectAll, unpairSpace, useActiveSpace, useSpaceIds, useSpaceVersion} from '../lib/spaces'
 import {cx, todayKey} from '../lib/util'
 import {putMedia} from '../lib/idb'
 
@@ -531,10 +531,15 @@ const General = () => {
           <button
             className="btn danger block"
             style={{marginTop: 10}}
-            onClick={() => {
-              if (!confirm(`Unpair from ${space.peerProfile().name}? All shared data will be deleted from this device.`)) return
-              removePair(space.pair.id)
-              goTab('home')
+            onClick={async () => {
+              if (!confirm(`Unpair from ${space.peerProfile().name}? This removes this pair's local messages, shared data, and unreferenced media from this device. Data on your partner's device is not affected.`)) return
+              try {
+                await unpairSpace(space.pair.id)
+                goTab('home')
+                toast({title: 'Pair data deleted from this device', icon: '✅'})
+              } catch (e) {
+                toast({title: 'Could not fully delete pair data', body: (e as Error).message})
+              }
             }}
           >
             <Trash2 size={18} /> Unpair & delete data
