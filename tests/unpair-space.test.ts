@@ -65,10 +65,10 @@ describe('unpairSpace', () => {
   })
 
   it('deletes unshared media but preserves media referenced by another pair', async () => {
-    fixtures.set('pair-a', {mediaIds: ['media-private', 'media-shared'], destroy: vi.fn()})
-    fixtures.set('pair-b', {mediaIds: ['media-shared'], destroy: vi.fn()})
-    await media('media-private')
-    await media('media-shared')
+    fixtures.set('pair-a', {mediaIds: ['mediaprivate', 'mediashared'], destroy: vi.fn()})
+    fixtures.set('pair-b', {mediaIds: ['mediashared'], destroy: vi.fn()})
+    await media('mediaprivate')
+    await media('mediashared')
 
     addPair(pair('pair-a'))
     addPair(pair('pair-b'))
@@ -77,28 +77,28 @@ describe('unpairSpace', () => {
     await unpairSpace('pair-a')
 
     expect(identity.get().pairs.map(item => item.id)).toEqual(['pair-b'])
-    expect(await hasMedia('media-private')).toBe(false)
-    expect(await hasMedia('media-shared')).toBe(true)
+    expect(await hasMedia('mediaprivate')).toBe(false)
+    expect(await hasMedia('mediashared')).toBe(true)
     expect(fixtures.get('pair-a')?.destroy).toHaveBeenCalledWith(true)
   })
 
   it('does not remove the pair identity if local database deletion fails', async () => {
     const failure = new Error('database is blocked')
-    fixtures.set('pair-fail', {mediaIds: ['media-fail'], destroyError: failure, destroy: vi.fn()})
-    await media('media-fail')
+    fixtures.set('pair-fail', {mediaIds: ['mediafail'], destroyError: failure, destroy: vi.fn()})
+    await media('mediafail')
     addPair(pair('pair-fail'))
     await Promise.resolve()
 
     await expect(unpairSpace('pair-fail')).rejects.toThrow('database is blocked')
 
     expect(identity.get().pairs.map(item => item.id)).toContain('pair-fail')
-    expect(await hasMedia('media-fail')).toBe(true)
+    expect(await hasMedia('mediafail')).toBe(true)
   })
 
   it('does not alter another pair or its media when unpairing one pair', async () => {
-    fixtures.set('pair-one', {mediaIds: ['media-one'], destroy: vi.fn()})
-    fixtures.set('pair-two', {mediaIds: ['media-two'], destroy: vi.fn()})
-    await Promise.all([media('media-one'), media('media-two')])
+    fixtures.set('pair-one', {mediaIds: ['mediaone'], destroy: vi.fn()})
+    fixtures.set('pair-two', {mediaIds: ['mediatwo'], destroy: vi.fn()})
+    await Promise.all([media('mediaone'), media('mediatwo')])
     addPair(pair('pair-one'))
     addPair(pair('pair-two'))
     await Promise.resolve()
@@ -106,8 +106,8 @@ describe('unpairSpace', () => {
     await unpairSpace('pair-one')
 
     expect(identity.get().pairs.map(item => item.id)).toEqual(['pair-two'])
-    expect(await hasMedia('media-one')).toBe(false)
-    expect(await hasMedia('media-two')).toBe(true)
+    expect(await hasMedia('mediaone')).toBe(false)
+    expect(await hasMedia('mediatwo')).toBe(true)
     expect(fixtures.get('pair-two')?.destroy).not.toHaveBeenCalled()
   })
 })
