@@ -1,7 +1,7 @@
 import {useSyncExternalStore} from 'react'
 import {identity, removePair, type PairRecord} from './identity'
 import {settings} from './settings'
-import {Space} from './space'
+import {deleteSpaceDatabase, Space} from './space'
 import {deleteMedia} from './idb'
 import {createStore} from './store'
 
@@ -75,6 +75,7 @@ export const unpairSpace = async (id: string) => {
 
   // Close persistence/network handles and delete this pair's Yjs database first.
   if (target) await target.destroy(true)
+  else await deleteSpaceDatabase(id)
 
   const stillReferenced = new Set<string>()
   for (const [otherId, other] of spaces) {
