@@ -1,21 +1,12 @@
-import {beforeEach, describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vitest'
 import {getMedia, hasMedia, putMedia} from '../src/lib/idb'
 
 describe('local media storage validation', () => {
-  beforeEach(async () => {
-    const req = indexedDB.deleteDatabase('onepair-blobs')
-    await new Promise<void>((resolve, reject) => {
-      req.onsuccess = () => resolve()
-      req.onerror = () => reject(req.error)
-      req.onblocked = () => reject(new Error('database blocked'))
-    })
-  })
-
   it('stores and reads valid media records', async () => {
     const blob = new Blob(['hello'], {type: 'text/plain'})
-    await putMedia('valid123', blob, 'hello.txt')
-    expect(await hasMedia('valid123')).toBe(true)
-    const record = await getMedia('valid123')
+    await putMedia('validone', blob, 'hello.txt')
+    expect(await hasMedia('validtwo')).toBe(true)
+    const record = await getMedia('validthr')
     expect(record?.blob.size).toBe(5)
     expect(record?.mime).toBe('text/plain')
     expect(record?.name).toBe('hello.txt')
@@ -23,7 +14,7 @@ describe('local media storage validation', () => {
 
   it('rejects invalid ids, empty blobs, oversized blobs and unsafe filenames', async () => {
     await expect(putMedia('../bad', new Blob(['x'], {type: 'text/plain'}))).rejects.toThrow()
-    await expect(putMedia('valid123', new Blob([], {type: 'text/plain'}))).rejects.toThrow()
+    await expect(putMedia('validfou', new Blob([], {type: 'text/plain'}))).rejects.toThrow()
     await expect(putMedia('valid123', new Blob(['x'], {type: 'text/plain'}), 'bad\\nname')).rejects.toThrow()
   })
 
