@@ -80,6 +80,7 @@ export class Space {
   private requested = new Set<string>()
   private myPresence: Presence = {}
   private destroyPromise: Promise<void> | null = null
+  private destroyed = false
 
   constructor(pair: PairRecord) {
     this.pair = pair
@@ -411,12 +412,15 @@ export class Space {
   async destroy(deleteLocalData = false) {
     if (this.destroyPromise) return this.destroyPromise
     this.destroyPromise = (async () => {
-      this.call.hangup()
-      clearTimeout(this.typingTimer)
-      clearTimeout(this.needTimer)
-      await this.disconnect()
-      await this.persistence.destroy()
-      this.doc.destroy()
+      if (!this.destroyed) {
+        this.call.hangup()
+        clearTimeout(this.typingTimer)
+        clearTimeout(this.needTimer)
+        await this.disconnect()
+        await this.persistence.destroy()
+        this.doc.destroy()
+        this.destroyed = true
+      }
 
       if (deleteLocalData) {
         await new Promise<void>((resolve, reject) => {
@@ -427,6 +431,12 @@ export class Space {
         })
       }
     })()
-    return this.destroyPromise
+    try {
+      await this.destroyPromise
+    } catch (error) {
+      // Allow a later retry, e.g. after another tab releases the IndexedDB handle.
+      this.destroyPromise = null
+      throw error
+    }
   }
 }
