@@ -24,7 +24,7 @@ export const isMediaMetadata = (value: unknown): value is IncomingMediaMetadata 
     metadata.mime.length <= 128 &&
     /^[\w.+-]+\/[\w.+-]+(?:;[\w=.+-]+)*$/.test(metadata.mime) &&
     (metadata.name === undefined || metadata.name === null ||
-      (typeof metadata.name === 'string' && metadata.name.length <= 255 && !/[\\u0000-\\u001f\\u007f]/.test(metadata.name)))
+      (typeof metadata.name === 'string' && metadata.name.length <= 255 && !/[\u0000-\u001f\u007f]/.test(metadata.name)))
   )
 }
 
