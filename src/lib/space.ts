@@ -25,6 +25,15 @@ export const APP_ID = 'onepair-p2p-v1'
 
 export type ConnState = 'offline' | 'searching' | 'online'
 
+/** Delete one pair's persisted Yjs document, even when no Space instance is loaded. */
+export const deleteSpaceDatabase = (pairId: string) =>
+  new Promise<void>((resolve, reject) => {
+    const req = indexedDB.deleteDatabase(`onepair-${pairId}`)
+    req.onsuccess = () => resolve()
+    req.onerror = () => reject(req.error ?? new Error('Could not delete local space database'))
+    req.onblocked = () => reject(new Error('Local space database is still in use. Close other OnePair tabs and try again.'))
+  })
+
 type Listener = () => void
 type IncomingListener = (m: Msg) => void
 
@@ -422,14 +431,7 @@ export class Space {
         this.destroyed = true
       }
 
-      if (deleteLocalData) {
-        await new Promise<void>((resolve, reject) => {
-          const req = indexedDB.deleteDatabase(`onepair-${this.pair.id}`)
-          req.onsuccess = () => resolve()
-          req.onerror = () => reject(req.error ?? new Error('Could not delete local space database'))
-          req.onblocked = () => reject(new Error('Local space database is still in use. Close other OnePair tabs and try again.'))
-        })
-      }
+      if (deleteLocalData) await deleteSpaceDatabase(this.pair.id)
     })()
     try {
       await this.destroyPromise
