@@ -1,6 +1,10 @@
 import {describe, expect, it} from 'vitest'
 import {
   isMediaMetadata,
+  isMediaId,
+  isMediaRequest,
+  isPresencePayload,
+  isCallSignalPayload,
   MAX_MEDIA_BYTES,
   MAX_STATE_VECTOR_BYTES,
   MAX_UPDATE_BYTES,
@@ -35,5 +39,29 @@ describe('P2P inbound payload validation', () => {
     expect(isMediaMetadata({id: 'valid123', mime: 'text/html<script>'})).toBe(false)
     expect(isMediaMetadata({id: 'valid123', mime: 'image/png', name: 'x'.repeat(256)})).toBe(false)
     expect(isMediaMetadata(null)).toBe(false)
+  })
+})
+
+describe('P2P control message validation', () => {
+  it('accepts only bounded media request lists with valid ids', () => {
+    expect(isMediaRequest(['abc123', 'def456'])).toBe(true)
+    expect(isMediaRequest(['../other'])).toBe(false)
+    expect(isMediaRequest(new Array(201).fill('valid123'))).toBe(false)
+    expect(isMediaId('abc123')).toBe(true)
+    expect(isMediaId('ABC123')).toBe(false)
+  })
+
+  it('validates presence fields and ranges', () => {
+    expect(isPresencePayload({status: 'online', battery: 75, charging: false, visible: true})).toBe(true)
+    expect(isPresencePayload({battery: 150})).toBe(false)
+    expect(isPresencePayload({visible: 'yes'})).toBe(false)
+    expect(isPresencePayload(null)).toBe(false)
+  })
+
+  it('accepts known call signals and rejects malformed signals', () => {
+    expect(isCallSignalPayload({t: 'ring', id: 'call123', video: true})).toBe(true)
+    expect(isCallSignalPayload({t: 'admin', id: 'call123'})).toBe(false)
+    expect(isCallSignalPayload({t: 'ring', id: ''})).toBe(false)
+    expect(isCallSignalPayload(null)).toBe(false)
   })
 })
