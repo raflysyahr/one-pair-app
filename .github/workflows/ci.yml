@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   web:
-    name: Typecheck & build web
+    name: Tests, typecheck & web build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -20,6 +20,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Install temporary test tools
+        run: npm install --no-save --package-lock=false vitest@4.0.16 fake-indexeddb@6.2.4
+      - name: Run automated tests
+        run: npx vitest run
       - run: npm run typecheck
       - run: npx vite build
       - name: CHANGELOG has an entry for the current version or Unreleased
@@ -44,7 +48,6 @@ jobs:
           cache: gradle
       - uses: android-actions/setup-android@v3
         with:
-          # The default ("tools platform-tools") fails: the legacy 'tools' package no longer exists in the SDK repo.
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - run: npx cap sync android
       - name: Assemble debug APK
