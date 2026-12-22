@@ -59,3 +59,13 @@ export const getMediaUrl = async (id: string) => {
 }
 
 export const getMedia = (id: string) => idbGet<MediaRecord>('media', id)
+
+/** Delete one media item without touching blobs belonging to other spaces. */
+export const deleteMedia = async (id: string) => {
+  const url = urlCache.get(id)
+  if (url) {
+    URL.revokeObjectURL(url)
+    urlCache.delete(id)
+  }
+  await idbDel('media', id)
+}
