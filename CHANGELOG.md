@@ -9,6 +9,8 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 ### Security
 - Validate peer-admission challenge and HMAC proof fields before using them during the P2P handshake.
 - Validate pairing rendezvous messages and encrypted welcome payloads before processing them.
+- Encrypt Android identity records (including pair secrets) with a non-exportable AES-256-GCM key held by Android Keystore; migrate legacy plaintext records only after encryption succeeds.
+- Authenticate encrypted identity records before loading them and preserve the stored ciphertext if decryption fails.
 
 ## [1.2.2] - 2026-10-17
 

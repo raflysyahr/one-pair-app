@@ -17,6 +17,16 @@ import android.os.PowerManager;
 import android.provider.Settings;
 import android.util.Base64;
 
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+
+import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+
 import androidx.activity.result.ActivityResult;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
@@ -309,6 +319,78 @@ public class OnePairNativePlugin extends Plugin {
                 call.reject("Could not save file: " + e.getMessage());
             }
         }).start();
+    }
+
+    private static final String IDENTITY_KEY_ALIAS = "onepair.identity.aes.v1";
+    private static final String ANDROID_KEYSTORE = "AndroidKeyStore";
+
+    private SecretKey getOrCreateIdentityKey() throws Exception {
+        KeyStore keyStore = KeyStore.getInstance(ANDROID_KEYSTORE);
+        keyStore.load(null);
+        if (keyStore.containsAlias(IDENTITY_KEY_ALIAS)) {
+            return ((KeyStore.SecretKeyEntry) keyStore.getEntry(IDENTITY_KEY_ALIAS, null)).getSecretKey();
+        }
+        KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE);
+        generator.init(new KeyGenParameterSpec.Builder(
+            IDENTITY_KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true)
+            .setKeySize(256)
+            .build());
+        return generator.generateKey();
+    }
+
+    /** Encrypts identity JSON with a non-exportable Android Keystore AES-256-GCM key. */
+    @PluginMethod
+    public void encryptStorage(PluginCall call) {
+        String plain = call.getString("plain");
+        if (plain == null) {
+            call.reject("Missing plaintext");
+            return;
+        }
+        try {
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateIdentityKey());
+            byte[] encrypted = cipher.doFinal(plain.getBytes(StandardCharsets.UTF_8));
+            byte[] iv = cipher.getIV();
+            byte[] envelope = new byte[iv.length + encrypted.length];
+            System.arraycopy(iv, 0, envelope, 0, iv.length);
+            System.arraycopy(encrypted, 0, envelope, iv.length, encrypted.length);
+            JSObject result = new JSObject();
+            result.put("data", Base64.encodeToString(envelope, Base64.NO_WRAP));
+            call.resolve(result);
+        } catch (Exception e) {
+            call.reject("Could not encrypt local identity", e);
+        }
+    }
+
+    /** Authenticates and decrypts an identity envelope; GCM rejects modified ciphertext. */
+    @PluginMethod
+    public void decryptStorage(PluginCall call) {
+        String encoded = call.getString("data");
+        if (encoded == null) {
+            call.reject("Missing encrypted data");
+            return;
+        }
+        try {
+            byte[] envelope = Base64.decode(encoded, Base64.DEFAULT);
+            if (envelope.length < 12 + 16) throw new IllegalArgumentException("Encrypted identity is truncated");
+            byte[] iv = new byte[12];
+            byte[] encrypted = new byte[envelope.length - iv.length];
+            System.arraycopy(envelope, 0, iv, 0, iv.length);
+            System.arraycopy(envelope, iv.length, encrypted, 0, encrypted.length);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateIdentityKey(), new GCMParameterSpec(128, iv));
+            String plain = new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8);
+            JSObject result = new JSObject();
+            result.put("plain", plain);
+            call.resolve(result);
+        } catch (Exception e) {
+            call.reject("Could not authenticate or decrypt local identity", e);
+        }
     }
 
     @PluginMethod

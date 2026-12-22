@@ -34,6 +34,8 @@ jobs:
         run: npx vitest run tests/pairing-validation.test.ts --reporter=verbose
       - name: Stage 4 — peer admission handshake validation tests
         run: npx vitest run tests/p2p-validation.test.ts --reporter=verbose
+      - name: Stage 5 — Android Keystore identity migration tests
+        run: npx vitest run tests/identity-storage.test.ts --reporter=verbose
       - name: Full regression test suite
         run: npx vitest run --reporter=dot
       - name: TypeScript typecheck
