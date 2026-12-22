@@ -42,7 +42,7 @@ describe('P2P inbound payload validation', () => {
     expect(isMediaMetadata({id: '../other', mime: 'image/png'})).toBe(false)
     expect(isMediaMetadata({id: 'valid123', mime: 'text/html<script>'})).toBe(false)
     expect(isMediaMetadata({id: 'valid123', mime: 'image/png', name: 'x'.repeat(256)})).toBe(false)
-    expect(isMediaMetadata({id: 'valid123', mime: 'image/png', name: 'bad\\nname.png'})).toBe(false)
+    expect(isMediaMetadata({id: 'valid123', mime: 'image/png', name: 'bad\nname.png'})).toBe(false)
     expect(isMediaMetadata(null)).toBe(false)
   })
 })
