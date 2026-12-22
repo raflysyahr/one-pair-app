@@ -211,7 +211,7 @@ export class Space {
       if (!isMediaMetadata(metadata)) return
       const bytes = toBinary(data, MAX_MEDIA_BYTES)
       if (!bytes) return
-      await putMedia(metadata.id, new Blob([bytes], {type: metadata.mime}), metadata.name ?? undefined)
+      await putMedia(metadata.id, new Blob([bytes as BlobPart], {type: metadata.mime}), metadata.name ?? undefined)
       this.transfers.delete(metadata.id)
       this.requested.delete(metadata.id)
       this.bump()
