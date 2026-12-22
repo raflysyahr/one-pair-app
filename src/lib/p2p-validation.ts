@@ -59,3 +59,19 @@ export const isCallSignalPayload = (value: unknown): value is Record<string, str
     (msg.video === undefined || typeof msg.video === 'boolean')
   )
 }
+
+
+export const isLocationPayload = (value: unknown): value is {
+  lat: number; lng: number; acc: number; ts: number; sharing: boolean; label?: string
+} => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const loc = value as Record<string, unknown>
+  return (
+    typeof loc.lat === 'number' && Number.isFinite(loc.lat) && loc.lat >= -90 && loc.lat <= 90 &&
+    typeof loc.lng === 'number' && Number.isFinite(loc.lng) && loc.lng >= -180 && loc.lng <= 180 &&
+    typeof loc.acc === 'number' && Number.isFinite(loc.acc) && loc.acc >= 0 && loc.acc <= 100_000 &&
+    typeof loc.ts === 'number' && Number.isFinite(loc.ts) && loc.ts > 0 && loc.ts <= Date.now() + 5 * 60_000 &&
+    typeof loc.sharing === 'boolean' &&
+    (loc.label === undefined || (typeof loc.label === 'string' && loc.label.length <= 80))
+  )
+}
