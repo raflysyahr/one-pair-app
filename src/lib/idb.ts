@@ -1,3 +1,5 @@
+import {isMediaId, MAX_MEDIA_BYTES} from './p2p-validation'
+
 // Tiny promise wrapper around IndexedDB for binary media and misc blobs.
 const DB_NAME = 'onepair-blobs'
 const STORES = ['media', 'kv'] as const
@@ -30,15 +32,12 @@ export const idbKeys = (store: StoreName) => tx<IDBValidKey[]>(store, 'readonly'
 export type MediaRecord = {blob: Blob; mime: string; name?: string}
 
 const urlCache = new Map<string, string>()
-
 const stored = new Set<(id: string) => void>()
 
 /** Subscribe to media arriving (e.g. a transfer from the partner finishing). */
 export const onMediaStored = (f: (id: string) => void) => {
   stored.add(f)
-  return () => {
-    stored.delete(f)
-  }
+  return () => stored.delete(f)
 }
 
 const isValidMediaRecord = (value: unknown): value is MediaRecord => {
@@ -46,17 +45,17 @@ const isValidMediaRecord = (value: unknown): value is MediaRecord => {
   const rec = value as Record<string, unknown>
   return rec.blob instanceof Blob && rec.blob.size > 0 && rec.blob.size <= MAX_MEDIA_BYTES &&
     typeof rec.mime === 'string' && rec.mime.length > 0 && rec.mime.length <= 128 &&
-    /^[\\w.+-]+\\/[\\w.+-]+(?:;[\\w=.+-]+)*$/.test(rec.mime) && rec.mime === rec.blob.type &&
-    (rec.name === undefined || (typeof rec.name === 'string' && rec.name.length <= 255 && !/[\\u0000-\\u001f\\u007f]/.test(rec.name)))
+    /^[\w.+-]+\/[\w.+-]+(?:;[\w=.+-]+)*$/.test(rec.mime) && rec.mime === rec.blob.type &&
+    (rec.name === undefined || (typeof rec.name === 'string' && rec.name.length <= 255 && !/[\u0000-\u001f\u007f]/.test(rec.name)))
 }
 
 export const putMedia = async (id: string, blob: Blob, name?: string) => {
   if (!isMediaId(id) || !(blob instanceof Blob) || blob.size <= 0 || blob.size > MAX_MEDIA_BYTES ||
-      (name !== undefined && (name.length > 255 || /[\\u0000-\\u001f\\u007f]/.test(name)))) {
+      (name !== undefined && (name.length > 255 || /[\u0000-\u001f\u007f]/.test(name)))) {
     throw new Error('Invalid media data or metadata')
   }
   const mime = blob.type || 'application/octet-stream'
-  if (mime.length > 128 || !/^[\\w.+-]+\\/[\\w.+-]+(?:;[\\w=.+-]+)*$/.test(mime)) throw new Error('Invalid media MIME type')
+  if (mime.length > 128 || !/^[\w.+-]+\/[\w.+-]+(?:;[\w=.+-]+)*$/.test(mime)) throw new Error('Invalid media MIME type')
   const storedBlob = blob.type ? blob : blob.slice(0, blob.size, mime)
   await idbPut('media', id, {blob: storedBlob, mime, name} satisfies MediaRecord)
   stored.forEach(f => f(id))
@@ -79,8 +78,6 @@ export const getMediaUrl = async (id: string) => {
   urlCache.set(id, url)
   return url
 }
-
-export const getMedia = (id: string) => idbGet<MediaRecord>('media', id)
 
 /** Delete one media item without touching blobs belonging to other spaces. */
 export const deleteMedia = async (id: string) => {
