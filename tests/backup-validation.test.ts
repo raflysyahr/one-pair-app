@@ -1,0 +1,89 @@
+import {describe, expect, it} from 'vitest'
+import {
+  decodeBackupBase64,
+  MAX_BACKUP_DOCUMENT_BYTES,
+  MAX_BACKUP_FILE_BYTES,
+  validateBackupEnvelope,
+  validateBackupPayload
+} from '../src/lib/backup-validation'
+
+const b64 = (bytes: Uint8Array) => {
+  let binary = ''
+  bytes.forEach(byte => { binary += String.fromCharCode(byte) })
+  return btoa(binary)
+}
+const secret = b64(new Uint8Array(32))
+const payload = () => ({
+  pair: {id: 'a'.repeat(32), secret, peerDevice: 'b'.repeat(16), peerName: 'Partner', createdAt: 1},
+  profile: {name: 'Me', emoji: '🙂'},
+  deviceId: 'c'.repeat(16),
+  doc: b64(new Uint8Array([1, 2, 3]))
+})
+
+describe('backup format validation', () => {
+  it('accepts canonical base64 within byte bounds', () => {
+    expect(decodeBackupBase64(b64(new Uint8Array([1, 2, 3])), 3, 3)).toEqual(new Uint8Array([1, 2, 3]))
+  })
+
+  it('rejects malformed, non-canonical, empty and oversized base64', () => {
+    expect(decodeBackupBase64('%%%=', 1, 10)).toBeNull()
+    expect(decodeBackupBase64('AQI=', 3, 10)).toBeNull()
+    expect(decodeBackupBase64('AQI=', 1, 1)).toBeNull()
+    expect(decodeBackupBase64('', 0, 10)).toBeNull()
+  })
+
+  it('enforces the backup envelope app id, version, salt and authenticated payload bounds', () => {
+    const valid = {app: 'onepair', v: 1, salt: b64(new Uint8Array(16)), data: b64(new Uint8Array(28))}
+    expect(validateBackupEnvelope(valid)).not.toBeNull()
+    expect(validateBackupEnvelope({...valid, app: 'other'})).toBeNull()
+    expect(validateBackupEnvelope({...valid, v: 2})).toBeNull()
+    expect(validateBackupEnvelope({...valid, salt: 'AA=='})).toBeNull()
+    expect(validateBackupEnvelope({...valid, data: 'AQI='})).toBeNull()
+  })
+
+  it('accepts a structurally valid restore payload', () => {
+    const result = validateBackupPayload(payload())
+    expect(result?.pair.peerDevice).toBe('b'.repeat(16))
+    expect(result?.doc).toEqual(new Uint8Array([1, 2, 3]))
+  })
+
+  it('rejects invalid pair identity, secret length, device id and timestamps', () => {
+    const invalidId = payload()
+    invalidId.pair.id = 'not-an-id'
+    expect(validateBackupPayload(invalidId)).toBeNull()
+
+    const invalidSecret = payload()
+    invalidSecret.pair.secret = 'short'
+    expect(validateBackupPayload(invalidSecret)).toBeNull()
+
+    const invalidDevice = payload()
+    invalidDevice.deviceId = 'bad'
+    expect(validateBackupPayload(invalidDevice)).toBeNull()
+
+    const invalidTime = payload()
+    invalidTime.pair.createdAt = Number.NaN
+    expect(validateBackupPayload(invalidTime)).toBeNull()
+  })
+
+  it('rejects oversized names, malformed profile and invalid avatar data URLs', () => {
+    const longName = payload()
+    longName.pair.peerName = 'x'.repeat(81)
+    expect(validateBackupPayload(longName)).toBeNull()
+
+    const badProfile = payload()
+    badProfile.profile.emoji = ''
+    expect(validateBackupPayload(badProfile)).toBeNull()
+
+    const badAvatar = payload()
+    badAvatar.profile.avatar = 'javascript:alert(1)'
+    expect(validateBackupPayload(badAvatar)).toBeNull()
+  })
+
+  it('rejects oversized document payloads and exposes conservative limits', () => {
+    expect(MAX_BACKUP_FILE_BYTES).toBe(64 * 1024 * 1024)
+    expect(MAX_BACKUP_DOCUMENT_BYTES).toBe(48 * 1024 * 1024)
+    const oversized = payload()
+    oversized.doc = b64(new Uint8Array(MAX_BACKUP_DOCUMENT_BYTES + 1))
+    expect(validateBackupPayload(oversized)).toBeNull()
+  })
+})
