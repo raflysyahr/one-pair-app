@@ -1,6 +1,8 @@
 import {describe, expect, it} from 'vitest'
 import {
   isMediaMetadata,
+  isPeerHandshakeHello,
+  isPeerHandshakeProof,
   isMediaId,
   isMediaRequest,
   isPresencePayload,
@@ -97,5 +99,23 @@ describe('location payload validation', () => {
     expect(isLocationPayload({...valid, sharing: 'yes'})).toBe(false)
     expect(isLocationPayload({...valid, label: 'x'.repeat(81)})).toBe(false)
     expect(isLocationPayload(null)).toBe(false)
+  })
+})
+
+
+describe('peer admission handshake validation', () => {
+  it('accepts correctly sized nonce/device challenges and HMAC proofs', () => {
+    expect(isPeerHandshakeHello({nonce: 'a'.repeat(32), device: '0123456789abcdef'})).toBe(true)
+    expect(isPeerHandshakeProof({mac: 'b'.repeat(64)})).toBe(true)
+  })
+
+  it('rejects malformed, truncated, or oversized handshake fields', () => {
+    expect(isPeerHandshakeHello({nonce: 'a'.repeat(31), device: '0123456789abcdef'})).toBe(false)
+    expect(isPeerHandshakeHello({nonce: 'g'.repeat(32), device: '0123456789abcdef'})).toBe(false)
+    expect(isPeerHandshakeHello({nonce: 'a'.repeat(32), device: 'attacker'})).toBe(false)
+    expect(isPeerHandshakeHello(null)).toBe(false)
+    expect(isPeerHandshakeProof({mac: 'b'.repeat(63)})).toBe(false)
+    expect(isPeerHandshakeProof({mac: 'z'.repeat(64)})).toBe(false)
+    expect(isPeerHandshakeProof('b'.repeat(64))).toBe(false)
   })
 })
