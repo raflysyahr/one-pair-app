@@ -41,17 +41,39 @@ export const onMediaStored = (f: (id: string) => void) => {
   }
 }
 
+const isValidMediaRecord = (value: unknown): value is MediaRecord => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const rec = value as Record<string, unknown>
+  return rec.blob instanceof Blob && rec.blob.size > 0 && rec.blob.size <= MAX_MEDIA_BYTES &&
+    typeof rec.mime === 'string' && rec.mime.length > 0 && rec.mime.length <= 128 &&
+    /^[\\w.+-]+\\/[\\w.+-]+(?:;[\\w=.+-]+)*$/.test(rec.mime) && rec.mime === rec.blob.type &&
+    (rec.name === undefined || (typeof rec.name === 'string' && rec.name.length <= 255 && !/[\\u0000-\\u001f\\u007f]/.test(rec.name)))
+}
+
 export const putMedia = async (id: string, blob: Blob, name?: string) => {
-  await idbPut('media', id, {blob, mime: blob.type, name} satisfies MediaRecord)
+  if (!isMediaId(id) || !(blob instanceof Blob) || blob.size <= 0 || blob.size > MAX_MEDIA_BYTES ||
+      (name !== undefined && (name.length > 255 || /[\\u0000-\\u001f\\u007f]/.test(name)))) {
+    throw new Error('Invalid media data or metadata')
+  }
+  const mime = blob.type || 'application/octet-stream'
+  if (mime.length > 128 || !/^[\\w.+-]+\\/[\\w.+-]+(?:;[\\w=.+-]+)*$/.test(mime)) throw new Error('Invalid media MIME type')
+  const storedBlob = blob.type ? blob : blob.slice(0, blob.size, mime)
+  await idbPut('media', id, {blob: storedBlob, mime, name} satisfies MediaRecord)
   stored.forEach(f => f(id))
 }
 
-export const hasMedia = async (id: string) => (await idbGet<MediaRecord>('media', id)) !== undefined
+export const getMedia = async (id: string) => {
+  if (!isMediaId(id)) return undefined
+  const value = await idbGet<unknown>('media', id)
+  return isValidMediaRecord(value) ? value : undefined
+}
+
+export const hasMedia = async (id: string) => !!(await getMedia(id))
 
 export const getMediaUrl = async (id: string) => {
   const hit = urlCache.get(id)
   if (hit) return hit
-  const rec = await idbGet<MediaRecord>('media', id)
+  const rec = await getMedia(id)
   if (!rec) return null
   const url = URL.createObjectURL(rec.blob)
   urlCache.set(id, url)
