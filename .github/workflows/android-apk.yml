@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build debug APK
+    name: Test and build debug APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -35,6 +35,12 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Install temporary test tools
+        run: npm install --no-save --package-lock=false vitest@4.0.16 fake-indexeddb@6.2.4
+
+      - name: Run automated tests
+        run: npx vitest run
 
       - name: Build web app for Capacitor
         run: npm run build:android
