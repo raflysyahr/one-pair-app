@@ -1,6 +1,6 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 
-const fixtures = new Map<string, {mediaIds: string[]; destroyError?: Error; destroy: ReturnType<typeof vi.fn>}>()
+const fixtures = vi.hoisted(() => new Map<string, {mediaIds: string[]; destroyError?: Error; destroy: ReturnType<typeof vi.fn>}>())
 
 vi.mock('../src/lib/space', () => ({
   Space: class {
