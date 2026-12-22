@@ -6,6 +6,10 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 
 ## [Unreleased]
 
+### Security
+- Validate peer-admission challenge and HMAC proof fields before using them during the P2P handshake.
+- Validate pairing rendezvous messages and encrypted welcome payloads before processing them.
+
 ## [1.2.2] - 2026-10-17
 
 ### Fixed
