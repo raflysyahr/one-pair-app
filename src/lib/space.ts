@@ -7,7 +7,7 @@ import {iceServers} from './settings'
 import {getMedia, hasMedia, putMedia} from './idb'
 import {fromB64, todayKey, toHex, uid} from './util'
 import {CallController} from './call'
-import {isMediaMetadata, MAX_MEDIA_BYTES, MAX_STATE_VECTOR_BYTES, MAX_UPDATE_BYTES, toBinary} from './p2p-validation'
+import {isCallSignalPayload, isMediaId, isMediaMetadata, isMediaRequest, isPresencePayload, MAX_MEDIA_BYTES, MAX_STATE_VECTOR_BYTES, MAX_UPDATE_BYTES, toBinary} from './p2p-validation'
 import type {
   DailyEntry,
   DailyPhoto,
@@ -217,19 +217,24 @@ export class Space {
       this.bump()
     }
     this.act.need.onMessage = async ids => {
-      for (const id of ids.slice(0, 200)) await this.pushMedia(id)
+      if (!isMediaRequest(ids)) return
+      for (const id of ids) await this.pushMedia(id)
     }
     this.act.typing.onMessage = t => {
+      if (typeof t !== 'boolean') return
       this.peerTyping = t
       clearTimeout(this.typingTimer)
       if (t) this.typingTimer = setTimeout(() => ((this.peerTyping = false), this.bump()), 6000)
       this.bump()
     }
     this.act.presence.onMessage = p => {
+      if (!isPresencePayload(p)) return
       this.peerPresence = p
       this.bump()
     }
-    this.act.call.onMessage = msg => this.call.onSignal(msg)
+    this.act.call.onMessage = msg => {
+      if (isCallSignalPayload(msg)) this.call.onSignal(msg)
+    }
 
     room.onPeerJoin = peerId => {
       this.peerId = peerId
@@ -304,7 +309,7 @@ export class Space {
   // ---------- media ----------
 
   private async pushMedia(id: string) {
-    if (!this.peerId) return
+    if (!this.peerId || !isMediaId(id)) return
     const rec = await getMedia(id)
     if (!rec) return
     const buf = new Uint8Array(await rec.blob.arrayBuffer())
