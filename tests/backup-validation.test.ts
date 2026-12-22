@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vitest'
 import {
   decodeBackupBase64,
+  isValidYjsUpdate,
   MAX_BACKUP_DOCUMENT_BYTES,
   MAX_BACKUP_FILE_BYTES,
   validateBackupEnvelope,
@@ -30,6 +31,7 @@ describe('backup format validation', () => {
     expect(decodeBackupBase64('AQI=', 3, 10)).toBeNull()
     expect(decodeBackupBase64('AQI=', 1, 1)).toBeNull()
     expect(decodeBackupBase64('', 0, 10)).toBeNull()
+    expect(decodeBackupBase64(b64(new Uint8Array([1, 2, 3])), 1, 2)).toBeNull()
   })
 
   it('enforces the backup envelope app id, version, salt and authenticated payload bounds', () => {
@@ -79,11 +81,15 @@ describe('backup format validation', () => {
     expect(validateBackupPayload(badAvatar)).toBeNull()
   })
 
-  it('rejects oversized document payloads and exposes conservative limits', () => {
+  it('validates Yjs updates in an isolated document and exposes conservative limits', async () => {
+    const Y = await import('yjs')
+    const source = new Y.Doc()
+    source.getText('content').insert(0, 'restorable')
+    const update = Y.encodeStateAsUpdate(source)
+    expect(isValidYjsUpdate(update)).toBe(true)
+    expect(isValidYjsUpdate(new Uint8Array([1, 2, 3]))).toBe(false)
+    source.destroy()
     expect(MAX_BACKUP_FILE_BYTES).toBe(64 * 1024 * 1024)
     expect(MAX_BACKUP_DOCUMENT_BYTES).toBe(48 * 1024 * 1024)
-    const oversized = payload()
-    oversized.doc = b64(new Uint8Array(MAX_BACKUP_DOCUMENT_BYTES + 1))
-    expect(validateBackupPayload(oversized)).toBeNull()
   })
 })
