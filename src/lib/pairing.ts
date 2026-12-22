@@ -6,6 +6,7 @@ import {iceServers, settings} from './settings'
 import {APP_ID} from './space'
 import {fromB64, toB64} from './util'
 import {getSpace} from './spaces'
+import {isPairingHello, isPairingPayload, isSealedWelcome, type PairingHello} from './pairing-validation'
 
 export type PairingPhase = 'connecting' | 'waiting' | 'request' | 'confirm' | 'done' | 'declined' | 'error'
 
@@ -16,8 +17,6 @@ export type PairingView = {
   pairId?: string
   error?: string
 }
-
-type Hello = {device: string; name: string; emoji: string; pub: string}
 
 /**
  * Serverless pairing over a rendezvous room derived from the host's code.
@@ -30,7 +29,7 @@ export class PairingSession {
   private room: Room | null = null
   private kp!: CryptoKeyPair
   private pub = ''
-  private peerHello: Hello | null = null
+  private peerHello: PairingHello | null = null
   private peerPid: string | null = null
   private onChange: (v: PairingView) => void
   private role: 'host' | 'guest'
@@ -67,10 +66,10 @@ export class PairingSession {
     const room = joinRoom({appId: APP_ID, password: `pair:${this.code}`, rtcConfig: {iceServers: iceServers()}}, roomId)
     this.room = room
     const me = identity.get()
-    const myHello: Hello = {device: me.deviceId, name: me.profile.name, emoji: me.profile.emoji, pub: this.pub}
+    const myHello: PairingHello = {device: me.deviceId, name: me.profile.name, emoji: me.profile.emoji, pub: this.pub}
 
-    const hello = room.makeAction<Hello>('hello')
-    const key = room.makeAction<Hello>('key')
+    const hello = room.makeAction<PairingHello>('hello')
+    const key = room.makeAction<PairingHello>('key')
     const welcome = room.makeAction<{sealed: string}>('welcome')
     const decline = room.makeAction<string>('decline')
     this.act = {welcome, decline}
@@ -79,20 +78,24 @@ export class PairingSession {
 
     if (this.role === 'guest') {
       room.onPeerJoin = pid => {
+        // Bind the session to the first rendezvous peer; later peers cannot replace it.
+        if (this.peerPid) return
         this.peerPid = pid
         hello.send(myHello, {target: pid})
       }
       key.onMessage = async (h, {peerId}) => {
+        if (peerId !== this.peerPid || !isPairingHello(h) || h.device === me.deviceId) return
         this.peerHello = h
-        this.peerPid = peerId
         this.set({phase: 'confirm', peer: {name: h.name, emoji: h.emoji, device: h.device}, emoji: await fingerprintEmoji(this.pub, h.pub)})
       }
-      welcome.onMessage = async ({sealed}) => {
+      welcome.onMessage = async (message, {peerId}) => {
+        if (peerId !== this.peerPid || !isSealedWelcome(message)) return
         try {
           if (!this.peerHello) throw new Error('No key exchange')
           const k = await hkdf(await ecdhSecret(this.kp, this.peerHello.pub), 'pairing')
-          const payload = JSON.parse(new TextDecoder().decode(await open(k, sealed))) as {secret: string; mode: Mode; since: string}
-          const pairId = await this.storePair(payload.secret, this.peerHello)
+          const decoded = JSON.parse(new TextDecoder().decode(await open(k, message.sealed))) as unknown
+          if (!isPairingPayload(decoded)) throw new Error('Invalid pairing payload')
+          const pairId = await this.storePair(decoded.secret, this.peerHello)
           const space = getSpace(pairId)
           await space?.ready
           this.set({phase: 'done', pairId})
@@ -101,10 +104,12 @@ export class PairingSession {
           this.set({phase: 'error', error: (e as Error).message})
         }
       }
-      decline.onMessage = () => this.set({phase: 'declined'})
+      decline.onMessage = (_message, {peerId}) => {
+        if (peerId === this.peerPid) this.set({phase: 'declined'})
+      }
     } else {
       hello.onMessage = async (h, {peerId}) => {
-        if (this.view.phase !== 'waiting') return // one request at a time
+        if (this.view.phase !== 'waiting' || !isPairingHello(h) || h.device === me.deviceId) return
         this.peerHello = h
         this.peerPid = peerId
         key.send(myHello, {target: peerId})
@@ -113,6 +118,7 @@ export class PairingSession {
       room.onPeerLeave = pid => {
         if (pid === this.peerPid && this.view.phase === 'request') {
           this.peerHello = null
+          this.peerPid = null
           this.set({phase: 'waiting', peer: undefined, emoji: undefined})
         }
       }
@@ -148,10 +154,11 @@ export class PairingSession {
   reject() {
     if (this.peerPid) this.act.decline.send('no', {target: this.peerPid})
     this.peerHello = null
+    this.peerPid = null
     this.set({phase: 'waiting', peer: undefined, emoji: undefined})
   }
 
-  private async storePair(secret: string, h: Hello) {
+  private async storePair(secret: string, h: PairingHello) {
     const id = await hkdfHex(fromB64(secret), 'id', 16)
     addPair({id, secret, peerDevice: h.device, peerName: h.name, createdAt: Date.now()})
     // Done here rather than in the UI: on first pairing the Pair screen unmounts as soon as the pair exists.
