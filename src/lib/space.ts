@@ -7,6 +7,7 @@ import {iceServers} from './settings'
 import {getMedia, hasMedia, putMedia} from './idb'
 import {fromB64, todayKey, toHex, uid} from './util'
 import {CallController} from './call'
+import {isMediaMetadata, MAX_MEDIA_BYTES, MAX_STATE_VECTOR_BYTES, MAX_UPDATE_BYTES, toBinary} from './p2p-validation'
 import type {
   DailyEntry,
   DailyPhoto,
@@ -152,7 +153,7 @@ export class Space {
     this.bump()
 
     const room = joinRoom(
-      {appId: APP_ID, password, rtcConfig: {iceServers: iceServers()}, maxReceiveBytes: 512 * 1024 ** 2},
+      {appId: APP_ID, password, rtcConfig: {iceServers: iceServers()}, maxReceiveBytes: MAX_MEDIA_BYTES + 1024 * 1024},
       roomId,
       {
         handshakeTimeoutMs: 15000,
@@ -182,25 +183,37 @@ export class Space {
       call: room.makeAction<Record<string, string | boolean | number>>('call')
     }
 
-    const bin = (d: unknown) => (d instanceof Uint8Array ? d : new Uint8Array(d as ArrayBuffer))
-
     this.act.sv.onMessage = (sv, {peerId}) => {
-      this.act.up.send(Y.encodeStateAsUpdate(this.doc, bin(sv)), {target: peerId})
-    }
-    this.act.up.onMessage = up => Y.applyUpdate(this.doc, bin(up), 'remote')
-
-    this.act.media.onReceiveProgress = (p, {metadata}) => {
-      const id = (metadata as {id?: string})?.id
-      if (id) {
-        this.transfers.set(id, p)
-        this.bump()
+      const vector = toBinary(sv, MAX_STATE_VECTOR_BYTES)
+      if (!vector) return
+      try {
+        this.act.up.send(Y.encodeStateAsUpdate(this.doc, vector), {target: peerId})
+      } catch {
+        // Ignore malformed state vectors from the remote peer.
       }
     }
+    this.act.up.onMessage = up => {
+      const update = toBinary(up, MAX_UPDATE_BYTES)
+      if (!update) return
+      try {
+        Y.applyUpdate(this.doc, update, 'remote')
+      } catch {
+        // A malformed update must not crash the receive loop.
+      }
+    }
+
+    this.act.media.onReceiveProgress = (p, {metadata}) => {
+      if (!isMediaMetadata(metadata) || !Number.isFinite(p) || p < 0 || p > 1) return
+      this.transfers.set(metadata.id, p)
+      this.bump()
+    }
     this.act.media.onMessage = async (data, {metadata}) => {
-      const m = metadata as {id: string; mime: string; name?: string}
-      await putMedia(m.id, new Blob([bin(data) as BlobPart], {type: m.mime}), m.name)
-      this.transfers.delete(m.id)
-      this.requested.delete(m.id)
+      if (!isMediaMetadata(metadata)) return
+      const bytes = toBinary(data, MAX_MEDIA_BYTES)
+      if (!bytes) return
+      await putMedia(metadata.id, new Blob([bytes], {type: metadata.mime}), metadata.name ?? undefined)
+      this.transfers.delete(metadata.id)
+      this.requested.delete(metadata.id)
       this.bump()
     }
     this.act.need.onMessage = async ids => {
