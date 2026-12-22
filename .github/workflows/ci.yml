@@ -30,6 +30,8 @@ jobs:
         run: npx vitest run tests/space-destroy.test.ts tests/unpair-space.test.ts --reporter=verbose
       - name: Stage 2 — P2P payload and location validation tests
         run: npx vitest run tests/p2p-validation.test.ts --reporter=verbose
+      - name: Stage 3 — pairing authentication and message validation tests
+        run: npx vitest run tests/pairing-validation.test.ts --reporter=verbose
       - name: Full regression test suite
         run: npx vitest run --reporter=dot
       - name: TypeScript typecheck
