@@ -7,6 +7,7 @@ import {fmtDistance, getPosition, liveShare, startLiveShare, stopLiveShare} from
 import {toast} from '../lib/notify'
 import {useActiveSpace, useSpaceVersion} from '../lib/spaces'
 import {fmtAgo, haversineKm} from '../lib/util'
+import {isLocationPayload} from '../lib/p2p-validation'
 import type {Profile} from '../lib/identity'
 
 const pin = (profile: Profile) => {
@@ -68,8 +69,10 @@ export default function MapScreen() {
     }
   }, [])
 
-  const me = space?.locations.get(space.me)
-  const peer = space?.locations.get(space.peer)
+  const rawMe = space?.locations.get(space.me)
+  const rawPeer = space?.locations.get(space.peer)
+  const me = isLocationPayload(rawMe) ? rawMe : undefined
+  const peer = isLocationPayload(rawPeer) ? rawPeer : undefined
 
   useEffect(() => {
     if (!space || !layer.current || !map.current) return
