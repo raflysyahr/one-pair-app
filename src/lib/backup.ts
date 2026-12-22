@@ -1,39 +1,71 @@
+import * as Y from 'yjs'
 import {hkdfHex, open, pbkdf2Hex, seal} from './crypto'
-import {addPair, identity, type PairRecord, type Profile} from './identity'
+import {addPair, identity, removePair} from './identity'
 import {saveBlob} from './media'
 import {settings} from './settings'
 import type {Space} from './space'
 import {getSpace} from './spaces'
 import {fromB64, fromHex, todayKey, toB64} from './util'
+import {MAX_BACKUP_FILE_BYTES, validateBackupEnvelope, validateBackupPayload} from './backup-validation'
 
 /** Password-encrypted backup of one pair (secret + shared document). Media re-syncs from the partner. */
 export const exportBackup = async (space: Space, pass: string) => {
+  if (pass.length < 6) throw new Error('Backup password must contain at least 6 characters')
   const salt = toB64(crypto.getRandomValues(new Uint8Array(16)))
   const key = fromHex(await pbkdf2Hex(pass, salt))
   const payload = JSON.stringify({pair: space.pair, profile: identity.get().profile, deviceId: identity.get().deviceId, doc: toB64(space.exportUpdate())})
   const data = await seal(key, new TextEncoder().encode(payload))
   const blob = new Blob([JSON.stringify({app: 'onepair', v: 1, salt, data})], {type: 'application/json'})
+  if (blob.size > MAX_BACKUP_FILE_BYTES) throw new Error('Backup is too large to export')
   return saveBlob(blob, `onepair-backup-${todayKey()}.json`)
 }
 
 export const importBackup = async (file: File, pass: string) => {
-  const {app, salt, data} = JSON.parse(await file.text())
-  if (app !== 'onepair') throw new Error('Not a OnePair backup')
-  const key = fromHex(await pbkdf2Hex(pass, salt))
-  const {pair, profile, deviceId, doc} = JSON.parse(new TextDecoder().decode(await open(key, data))) as {
-    pair: PairRecord
-    profile?: Profile
-    deviceId?: string
-    doc: string
+  if (pass.length < 6) throw new Error('Backup password must contain at least 6 characters')
+  if (!file || file.size <= 0 || file.size > MAX_BACKUP_FILE_BYTES) throw new Error('Backup file size is invalid')
+
+  const raw = JSON.parse(await file.text()) as unknown
+  const envelope = validateBackupEnvelope(raw)
+  if (!envelope) throw new Error('Invalid or unsupported OnePair backup')
+  const key = fromHex(await pbkdf2Hex(pass, (raw as {salt: string}).salt))
+  const plaintext = await open(key, envelope.data)
+  if (!plaintext.length || plaintext.length > MAX_BACKUP_FILE_BYTES) throw new Error('Decrypted backup is too large')
+  const decoded = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(plaintext)) as unknown
+  const payload = validateBackupPayload(decoded)
+  if (!payload) throw new Error('Backup payload is invalid')
+
+  // Verify the pair secret and document independently before touching live app state.
+  if ((await hkdfHex(fromB64(payload.pair.secret), 'id', 16)) !== payload.pair.id) throw new Error('Backup corrupted')
+  const checkDoc = new Y.Doc()
+  try {
+    Y.applyUpdate(checkDoc, payload.doc)
+  } finally {
+    checkDoc.destroy()
   }
-  if ((await hkdfHex(fromB64(pair.secret), 'id', 16)) !== pair.id) throw new Error('Backup corrupted')
-  // On a fresh install, adopt the original device id so the partner's phone still recognises us.
+
+  const existing = identity.get().pairs.find(p => p.id === payload.pair.id)
+  if (existing && (existing.secret !== payload.pair.secret || existing.peerDevice !== payload.pair.peerDevice)) {
+    throw new Error('This backup conflicts with an existing pair')
+  }
+
   const fresh = identity.get().pairs.length === 0
-  if (fresh && deviceId) identity.set({deviceId, ...(profile ? {profile, onboarded: true} : {})})
-  addPair(pair)
-  const sp = getSpace(pair.id)
-  await sp?.ready
-  sp?.importUpdate(fromB64(doc))
-  if (fresh) sp?.reconnect()
-  settings.set({activePairId: pair.id})
+  const wasKnown = !!existing
+  try {
+    // The temporary Y.Doc validation above ensures malformed updates are rejected before this commit phase.
+    addPair(payload.pair)
+    const space = getSpace(payload.pair.id)
+    if (!space) throw new Error('Could not initialize the restored pair')
+    await space.ready
+    space.importUpdate(payload.doc)
+
+    // Identity and active-pair metadata are changed only after the shared document is restored.
+    if (fresh && payload.deviceId) {
+      identity.set({deviceId: payload.deviceId, ...(payload.profile ? {profile: payload.profile, onboarded: true} : {})})
+    }
+    settings.set({activePairId: payload.pair.id})
+    if (fresh) space.reconnect()
+  } catch (error) {
+    if (!wasKnown) removePair(payload.pair.id)
+    throw error
+  }
 }
