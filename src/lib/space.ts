@@ -79,6 +79,7 @@ export class Space {
   private needTimer?: ReturnType<typeof setTimeout>
   private requested = new Set<string>()
   private myPresence: Presence = {}
+  private destroyPromise: Promise<void> | null = null
 
   constructor(pair: PairRecord) {
     this.pair = pair
@@ -305,7 +306,7 @@ export class Space {
     return id
   }
 
-  private collectMediaIds() {
+  referencedMediaIds() {
     const ids = new Set<string>()
     for (const m of this.messages) if (m.mediaId && !this.deleted.get(m.id)) ids.add(m.mediaId)
     for (const d of this.days.values()) if (d.mediaId) ids.add(d.mediaId)
@@ -313,6 +314,10 @@ export class Space {
     const wp = this.meta.get('wallpaper')
     if (typeof wp === 'string' && wp) ids.add(wp)
     return ids
+  }
+
+  private collectMediaIds() {
+    return this.referencedMediaIds()
   }
 
   private scheduleNeedCheck(delay = 1500) {
@@ -403,10 +408,25 @@ export class Space {
     Y.applyUpdate(this.doc, u, 'import')
   }
 
-  async destroy() {
-    this.call.hangup()
-    await this.disconnect()
-    await this.persistence.destroy()
-    this.doc.destroy()
+  async destroy(deleteLocalData = false) {
+    if (this.destroyPromise) return this.destroyPromise
+    this.destroyPromise = (async () => {
+      this.call.hangup()
+      clearTimeout(this.typingTimer)
+      clearTimeout(this.needTimer)
+      await this.disconnect()
+      await this.persistence.destroy()
+      this.doc.destroy()
+
+      if (deleteLocalData) {
+        await new Promise<void>((resolve, reject) => {
+          const req = indexedDB.deleteDatabase(`onepair-${this.pair.id}`)
+          req.onsuccess = () => resolve()
+          req.onerror = () => reject(req.error ?? new Error('Could not delete local space database'))
+          req.onblocked = () => reject(new Error('Local space database is still in use. Close other OnePair tabs and try again.'))
+        })
+      }
+    })()
+    return this.destroyPromise
   }
 }
