@@ -47,7 +47,9 @@ export const onAppVisibility = (f: (hidden: boolean) => void) => {
   }
 }
 
-document.addEventListener('visibilitychange', () => setHidden(document.hidden))
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => setHidden(document.hidden))
+}
 if (isNative)
   import('@capacitor/app').then(({App}) => {
     App.addListener('appStateChange', ({isActive}) => setHidden(!isActive))
@@ -76,7 +78,7 @@ export const withSystemUi = async <T,>(fn: () => Promise<T>): Promise<T> => {
 
 // ---------- On-screen keyboard ----------
 // With adjustResize the window shrinks when the keyboard opens. Mark <html data-kb> while it's up.
-{
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   let tallest = window.innerHeight
   let lastWidth = window.innerWidth
   const update = () => {
