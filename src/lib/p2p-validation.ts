@@ -27,3 +27,35 @@ export const isMediaMetadata = (value: unknown): value is IncomingMediaMetadata 
       (typeof metadata.name === 'string' && metadata.name.length <= 255))
   )
 }
+
+export const isMediaId = (value: unknown): value is string =>
+  typeof value === 'string' && /^[a-z0-9]{1,64}$/.test(value)
+
+export const isMediaRequest = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.length <= 200 && value.every(isMediaId)
+
+export const isPresencePayload = (value: unknown): value is {
+  status?: string; battery?: number; charging?: boolean; tz?: string; visible?: boolean
+} => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const p = value as Record<string, unknown>
+  return (
+    (p.status === undefined || (typeof p.status === 'string' && p.status.length <= 40)) &&
+    (p.battery === undefined || (typeof p.battery === 'number' && Number.isFinite(p.battery) && p.battery >= 0 && p.battery <= 100)) &&
+    (p.charging === undefined || typeof p.charging === 'boolean') &&
+    (p.tz === undefined || (typeof p.tz === 'string' && p.tz.length <= 64)) &&
+    (p.visible === undefined || typeof p.visible === 'boolean')
+  )
+}
+
+export const isCallSignalPayload = (value: unknown): value is Record<string, string | boolean | number> => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const msg = value as Record<string, unknown>
+  return (
+    ['ring', 'accept', 'decline', 'busy', 'cancel', 'end'].includes(String(msg.t)) &&
+    typeof msg.id === 'string' &&
+    msg.id.length > 0 &&
+    msg.id.length <= 64 &&
+    (msg.video === undefined || typeof msg.video === 'boolean')
+  )
+}
