@@ -61,15 +61,23 @@ export const isCallSignalPayload = (value: unknown): value is Record<string, str
 }
 
 
+export const isLocationFix = (value: unknown): value is {lat: number; lng: number; acc: number} => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const fix = value as Record<string, unknown>
+  return (
+    typeof fix.lat === 'number' && Number.isFinite(fix.lat) && fix.lat >= -90 && fix.lat <= 90 &&
+    typeof fix.lng === 'number' && Number.isFinite(fix.lng) && fix.lng >= -180 && fix.lng <= 180 &&
+    typeof fix.acc === 'number' && Number.isFinite(fix.acc) && fix.acc >= 0 && fix.acc <= 100_000
+  )
+}
+
 export const isLocationPayload = (value: unknown): value is {
   lat: number; lng: number; acc: number; ts: number; sharing: boolean; label?: string
 } => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const loc = value as Record<string, unknown>
   return (
-    typeof loc.lat === 'number' && Number.isFinite(loc.lat) && loc.lat >= -90 && loc.lat <= 90 &&
-    typeof loc.lng === 'number' && Number.isFinite(loc.lng) && loc.lng >= -180 && loc.lng <= 180 &&
-    typeof loc.acc === 'number' && Number.isFinite(loc.acc) && loc.acc >= 0 && loc.acc <= 100_000 &&
+    isLocationFix(loc) &&
     typeof loc.ts === 'number' && Number.isFinite(loc.ts) && loc.ts > 0 && loc.ts <= Date.now() + 5 * 60_000 &&
     typeof loc.sharing === 'boolean' &&
     (loc.label === undefined || (typeof loc.label === 'string' && loc.label.length <= 80))
