@@ -6,6 +6,7 @@ import {
   isPresencePayload,
   isCallSignalPayload,
   isLocationPayload,
+  isLocationFix,
   MAX_MEDIA_BYTES,
   MAX_STATE_VECTOR_BYTES,
   MAX_UPDATE_BYTES,
@@ -69,6 +70,13 @@ describe('P2P control message validation', () => {
 
 
 describe('location payload validation', () => {
+  it('validates raw GPS fixes before they are stored or sent', () => {
+    expect(isLocationFix({lat: -6.2, lng: 106.8, acc: 15})).toBe(true)
+    expect(isLocationFix({lat: 91, lng: 106.8, acc: 15})).toBe(false)
+    expect(isLocationFix({lat: -6.2, lng: 106.8, acc: Number.NaN})).toBe(false)
+    expect(isLocationFix(null)).toBe(false)
+  })
+
   it('accepts valid geographic coordinates and metadata', () => {
     expect(isLocationPayload({lat: -6.2, lng: 106.8, acc: 15, ts: 1_700_000_000_000, sharing: true, label: 'Home'})).toBe(true)
   })
