@@ -5,6 +5,7 @@ import {
   isMediaRequest,
   isPresencePayload,
   isCallSignalPayload,
+  isLocationPayload,
   MAX_MEDIA_BYTES,
   MAX_STATE_VECTOR_BYTES,
   MAX_UPDATE_BYTES,
@@ -63,5 +64,30 @@ describe('P2P control message validation', () => {
     expect(isCallSignalPayload({t: 'admin', id: 'call123'})).toBe(false)
     expect(isCallSignalPayload({t: 'ring', id: ''})).toBe(false)
     expect(isCallSignalPayload(null)).toBe(false)
+  })
+})
+
+
+describe('location payload validation', () => {
+  it('accepts valid geographic coordinates and metadata', () => {
+    expect(isLocationPayload({lat: -6.2, lng: 106.8, acc: 15, ts: 1_700_000_000_000, sharing: true, label: 'Home'})).toBe(true)
+  })
+
+  it('rejects out-of-range coordinates and invalid accuracy', () => {
+    const valid = {lat: -6.2, lng: 106.8, acc: 15, ts: 1_700_000_000_000, sharing: true}
+    expect(isLocationPayload({...valid, lat: 91})).toBe(false)
+    expect(isLocationPayload({...valid, lng: 181})).toBe(false)
+    expect(isLocationPayload({...valid, lat: Number.NaN})).toBe(false)
+    expect(isLocationPayload({...valid, acc: -1})).toBe(false)
+    expect(isLocationPayload({...valid, acc: 100_001})).toBe(false)
+  })
+
+  it('rejects malformed timestamps, sharing flags, labels, and non-objects', () => {
+    const valid = {lat: -6.2, lng: 106.8, acc: 15, ts: 1_700_000_000_000, sharing: true}
+    expect(isLocationPayload({...valid, ts: Number.POSITIVE_INFINITY})).toBe(false)
+    expect(isLocationPayload({...valid, ts: Date.now() + 6 * 60_000})).toBe(false)
+    expect(isLocationPayload({...valid, sharing: 'yes'})).toBe(false)
+    expect(isLocationPayload({...valid, label: 'x'.repeat(81)})).toBe(false)
+    expect(isLocationPayload(null)).toBe(false)
   })
 })
