@@ -13,7 +13,7 @@ const b64 = (bytes: Uint8Array) => {
   return btoa(binary)
 }
 const secret = b64(new Uint8Array(32))
-const payload = () => ({
+const payload = (): {pair: {id: string; secret: string; peerDevice: string; peerName: string; createdAt: number}; profile: {name: string; emoji: string; avatar?: string}; deviceId: string; doc: string} => ({
   pair: {id: 'a'.repeat(32), secret, peerDevice: 'b'.repeat(16), peerName: 'Partner', createdAt: 1},
   profile: {name: 'Me', emoji: '🙂'},
   deviceId: 'c'.repeat(16),
