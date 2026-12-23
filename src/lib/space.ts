@@ -13,6 +13,7 @@ import {ReconnectBackoff} from './reconnect-backoff'
 import {PeerAdmission} from './peer-admission'
 import {P2PSessionGuard} from './session-authorization'
 import {MediaTransferGuard} from './media-transfer-guard'
+import {P2PProtocolStateMachine} from './protocol-state-machine'
 import {isCallSignalPayload, isPeerHandshakeHello, isPeerHandshakeProof, isMediaId, isMediaMetadata, isMediaRequest, isPresencePayload, MAX_MEDIA_BYTES, MAX_STATE_VECTOR_BYTES, MAX_UPDATE_BYTES, P2PRateGuard, toBinary} from './p2p-validation'
 import type {
   DailyEntry,
@@ -182,6 +183,7 @@ export class Space {
     const me = this.me
     const peer = this.peer
     const admission = new PeerAdmission()
+    const protocol = new P2PProtocolStateMachine()
     const sessionGuard = new P2PSessionGuard()
     let sessionGuardToken: number | null = null
     const traffic = new P2PRateGuard()
@@ -199,7 +201,10 @@ export class Space {
         onPeerHandshake: async (pid, send, receive) => {
           // Admit only one authenticated remote peer at a time. A second tab/device
           // cannot race the active peer or receive shared document/actions.
-          if (!this.isCurrentConnection(generation) || !admission.begin(pid)) throw new Error('another peer is already connecting')
+          if (!this.isCurrentConnection(generation) || !admission.begin(pid) || !protocol.begin(pid, generation)) {
+            admission.fail(pid)
+            throw new Error('another peer is already connecting')
+          }
           try {
             const myNonce = toHex(crypto.getRandomValues(new Uint8Array(16)))
             await send({nonce: myNonce, device: me})
@@ -214,9 +219,10 @@ export class Space {
             if (!this.isCurrentConnection(generation)) throw new Error('connection session expired')
             const expected = await hmacHex(authKey, `${myNonce}|${peer}`)
             if (!isPeerHandshakeProof(proof) || !timingSafeEqual(proof.mac, expected)) throw new Error('bad proof')
-            if (!this.isCurrentConnection(generation) || !admission.complete(pid)) throw new Error('peer admission expired')
+            if (!this.isCurrentConnection(generation) || !admission.complete(pid) || !protocol.admit(pid, generation)) throw new Error('peer admission expired')
           } catch (error) {
             admission.fail(pid)
+            protocol.fail(pid, generation)
             throw error
           }
         }
@@ -235,7 +241,7 @@ export class Space {
     }
 
     this.act.sv.onMessage = (sv, {peerId}) => {
-      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId || !sessionGuard.authorize(peerId, generation, 'sv')) return
+      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId || !sessionGuard.authorize(peerId, generation, 'sv') || !protocol.isOnline(peerId, generation)) return
       const vector = toBinary(sv, MAX_STATE_VECTOR_BYTES)
       if (!vector || !traffic.allow('sv', vector.byteLength) || !isValidYjsStateVector(vector)) return
       try {
@@ -247,7 +253,7 @@ export class Space {
       }
     }
     this.act.up.onMessage = (up, {peerId}) => {
-      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId || !sessionGuard.authorize(peerId, generation, 'up')) return
+      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId || !sessionGuard.authorize(peerId, generation, 'up') || !protocol.isOnline(peerId, generation)) return
       const update = toBinary(up, MAX_UPDATE_BYTES)
       if (!update || !traffic.allow('up', update.byteLength) || !isValidYjsUpdate(update, MAX_UPDATE_BYTES)) return
       try {
@@ -258,7 +264,7 @@ export class Space {
     }
 
     this.act.media.onReceiveProgress = (p, {peerId, metadata}) => {
-      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId || !sessionGuard.authorize(peerId, generation, 'media')) return
+      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId || !sessionGuard.authorize(peerId, generation, 'media') || !protocol.isOnline(peerId, generation)) return
       if (!isMediaMetadata(metadata) || !mediaGuard.observe(metadata)) return
       const progress = mediaGuard.updateProgress(metadata.id, p)
       if (progress === null) return
@@ -266,7 +272,7 @@ export class Space {
       this.bump()
     }
     this.act.media.onMessage = async (data, {peerId, metadata}) => {
-      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId || !sessionGuard.authorize(peerId, generation, 'media')) return
+      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId || !sessionGuard.authorize(peerId, generation, 'media') || !protocol.isOnline(peerId, generation)) return
       if (!isMediaMetadata(metadata) || !mediaGuard.observe(metadata)) return
       const token = sessionGuardToken
       if (token === null) return
@@ -280,7 +286,7 @@ export class Space {
       this.bump()
     }
     this.act.need.onMessage = async (ids, {peerId}) => {
-      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId || !sessionGuard.authorize(peerId, generation, 'need')) return
+      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId || !sessionGuard.authorize(peerId, generation, 'need') || !protocol.isOnline(peerId, generation)) return
       if (!isMediaRequest(ids) || !traffic.allow('need', ids.length * 64)) return
       const token = sessionGuardToken
       if (token === null) return
@@ -290,7 +296,7 @@ export class Space {
       }
     }
     this.act.typing.onMessage = (t, {peerId}) => {
-      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId || !sessionGuard.authorize(peerId, generation, 'typing')) return
+      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId || !sessionGuard.authorize(peerId, generation, 'typing') || !protocol.isOnline(peerId, generation)) return
       if (typeof t !== 'boolean' || !traffic.allow('typing', 1)) return
       this.peerTyping = t
       clearTimeout(this.typingTimer)
@@ -305,20 +311,24 @@ export class Space {
       this.bump()
     }
     this.act.presence.onMessage = (p, {peerId}) => {
-      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId || !sessionGuard.authorize(peerId, generation, 'presence')) return
+      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId || !sessionGuard.authorize(peerId, generation, 'presence') || !protocol.isOnline(peerId, generation)) return
       if (!isPresencePayload(p) || !traffic.allow('presence', 256)) return
       this.peerPresence = p
       this.bump()
     }
     this.act.call.onMessage = (msg, {peerId}) => {
-      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId || !sessionGuard.authorize(peerId, generation, 'call')) return
+      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId || !sessionGuard.authorize(peerId, generation, 'call') || !protocol.isOnline(peerId, generation)) return
       if (isCallSignalPayload(msg) && traffic.allow('call', 256)) this.call.onSignal(msg)
     }
 
     room.onPeerJoin = peerId => {
       if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || this.peerId) return
+      if (!protocol.markOnline(peerId, generation)) return
       const token = sessionGuard.bind(peerId, generation)
-      if (token === null) return
+      if (token === null) {
+        protocol.leave(peerId, generation)
+        return
+      }
       sessionGuardToken = token
       this.peerId = peerId
       this.reconnectBackoff.reset()
@@ -331,6 +341,7 @@ export class Space {
     room.onPeerLeave = peerId => {
       if (!this.isCurrentConnection(generation) || peerId !== this.peerId) return
       admission.leave(peerId)
+      protocol.leave(peerId, generation)
       sessionGuard.invalidate(generation)
       sessionGuardToken = null
       this.peerId = null
@@ -341,7 +352,7 @@ export class Space {
       this.bump()
     }
     room.onPeerStream = (stream, peerId) => {
-      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId || !sessionGuard.authorize(peerId, generation, 'media')) return
+      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId || !sessionGuard.authorize(peerId, generation, 'media') || !protocol.isOnline(peerId, generation)) return
       this.call.onRemoteStream(stream)
     }
   }
