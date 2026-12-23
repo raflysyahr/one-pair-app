@@ -8,6 +8,7 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 
 ### Security
 - Guard asynchronous GPS watcher creation with per-pair lifecycle generations; late permission/watch completions are immediately cleared and cannot publish stale live locations.
+- Stop camera and microphone streams that resolve after a call is cancelled or ended; invalidate pending camera flips and video upgrades, and clean up voice-note recording streams on cancel, completion, or chat unmount.
 - Validate peer-admission challenge and HMAC proof fields before using them during the P2P handshake.
 - Validate pairing rendezvous messages and encrypted welcome payloads before processing them.
 - Encrypt Android identity records (including pair secrets) with a non-exportable AES-256-GCM key held by Android Keystore; migrate legacy plaintext records only after encryption succeeds.
