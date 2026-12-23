@@ -86,13 +86,20 @@ export class VoiceRecorder {
       return false
     }
     this.stream = stream
-    const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(m => MediaRecorder.isTypeSupported(m)) ?? ''
-    this.rec = new MediaRecorder(this.stream, mime ? {mimeType: mime, audioBitsPerSecond: 32000} : undefined)
-    this.chunks = []
-    this.rec.ondataavailable = e => e.data.size && this.chunks.push(e.data)
-    this.rec.start(250)
-    this.startedAt = Date.now()
-    return true
+    try {
+      const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(m => MediaRecorder.isTypeSupported(m)) ?? ''
+      this.rec = new MediaRecorder(stream, mime ? {mimeType: mime, audioBitsPerSecond: 32000} : undefined)
+      this.chunks = []
+      this.rec.ondataavailable = e => e.data.size && this.chunks.push(e.data)
+      this.rec.start(250)
+      this.startedAt = Date.now()
+      return true
+    } catch (error) {
+      stream.getTracks().forEach(t => t.stop())
+      this.stream = null
+      this.rec = null
+      throw error
+    }
   }
 
   stop(): Promise<{blob: Blob; dur: number} | null> {
