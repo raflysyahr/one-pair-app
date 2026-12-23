@@ -323,7 +323,7 @@ const Composer = ({space, reply, clearReply}: {space: Space; reply: Msg | null; 
   const startRec = async () => {
     try {
       const r = new VoiceRecorder()
-      await r.start()
+      if (!(await r.start())) return
       setRec(r)
       haptic('medium')
     } catch {
