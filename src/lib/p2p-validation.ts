@@ -99,3 +99,37 @@ export const isPeerHandshakeProof = (value: unknown): value is {mac: string} => 
   const proof = value as Record<string, unknown>
   return typeof proof.mac === 'string' && /^[0-9a-f]{64}$/.test(proof.mac)
 }
+
+
+export type P2PChannel = 'sv' | 'up' | 'media' | 'need' | 'typing' | 'presence' | 'call'
+type RateLimit = {windowMs:number; maxMessages:number; maxBytes:number}
+
+/** Per-connection inbound budgets; the connection itself is authenticated by the P2P handshake. */
+export const P2P_RATE_LIMITS: Record<P2PChannel, RateLimit> = {
+  sv:{windowMs:10_000,maxMessages:20,maxBytes:MAX_STATE_VECTOR_BYTES*4},
+  up:{windowMs:10_000,maxMessages:120,maxBytes:32*1024*1024},
+  media:{windowMs:60_000,maxMessages:8,maxBytes:400*1024*1024},
+  need:{windowMs:10_000,maxMessages:20,maxBytes:64*1024},
+  typing:{windowMs:10_000,maxMessages:30,maxBytes:1024},
+  presence:{windowMs:10_000,maxMessages:20,maxBytes:8*1024},
+  call:{windowMs:10_000,maxMessages:20,maxBytes:8*1024}
+}
+
+/** Fixed-window limiter scoped to one Space connection; reconnect creates a fresh budget. */
+export class P2PRateGuard {
+  private windows = new Map<P2PChannel,{startedAt:number;messages:number;bytes:number}>()
+
+  allow(channel:P2PChannel,bytes=0,now=Date.now()):boolean {
+    const limit=P2P_RATE_LIMITS[channel]
+    if (!limit || !Number.isSafeInteger(bytes) || bytes<0 || bytes>limit.maxBytes || !Number.isFinite(now)) return false
+    let window=this.windows.get(channel)
+    if (!window || now<window.startedAt || now-window.startedAt>=limit.windowMs) {
+      window={startedAt:now,messages:0,bytes:0}
+      this.windows.set(channel,window)
+    }
+    if (window.messages>=limit.maxMessages || window.bytes+bytes>limit.maxBytes) return false
+    window.messages++
+    window.bytes+=bytes
+    return true
+  }
+}
