@@ -55,6 +55,7 @@ describe('VoiceRecorder resource lifecycle', () => {
 
     const {VoiceRecorder} = await import('../src/lib/media')
     const recorder = new VoiceRecorder()
+    vi.spyOn(Date, 'now').mockReturnValueOnce(1000).mockReturnValueOnce(2000)
     await recorder.start()
     const result = await recorder.stop()
     expect(result).not.toBeNull()
