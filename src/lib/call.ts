@@ -99,8 +99,8 @@ export class CallController {
       } else this.set({error: `${name} isn't reachable right now. They need OnePair running (it stays reachable in the background unless swiped away).`})
       return
     }
+    const generation = ++this.mediaGeneration
     try {
-      const generation = ++this.mediaGeneration
       const local = await withSystemUi(() => this.getMedia(video))
       if (generation !== this.mediaGeneration || this.state.phase !== 'idle') {
         local.getTracks().forEach(t => t.stop())
@@ -115,7 +115,7 @@ export class CallController {
         this.finish()
       }, RING_TIMEOUT)
     } catch (e) {
-      if (this.state.phase === 'idle') this.set({error: `Couldn't access ${video ? 'camera/microphone' : 'microphone'}: ${(e as Error).message}`})
+      if (generation === this.mediaGeneration && this.state.phase === 'idle') this.set({error: `Couldn't access ${video ? 'camera/microphone' : 'microphone'}: ${(e as Error).message}`})
     }
   }
 
