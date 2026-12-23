@@ -32,7 +32,7 @@ export const exportPub = async (kp: CryptoKeyPair) => toB64(await subtle.exportK
 
 export const ecdhSecret = async (kp: CryptoKeyPair, peerPubB64: string) => {
   if (typeof peerPubB64 !== 'string' || peerPubB64.length !== 88 ||
-      !/^[A-Za-z0-9+/]{86}==$/.test(peerPubB64)) throw new Error('Invalid ECDH public key encoding')
+      !/^[A-Za-z0-9+/]{87}=$/.test(peerPubB64)) throw new Error('Invalid ECDH public key encoding')
   const peerBytes = fromB64(peerPubB64)
   if (peerBytes.length !== 65 || peerBytes[0] !== 4 || toB64(peerBytes) !== peerPubB64) {
     throw new Error('Invalid ECDH public key')
@@ -79,7 +79,7 @@ const decodeSealed = (value: string) => {
 }
 
 export const seal = async (keyBytes: Uint8Array, plain: Uint8Array) => {
-  if (!(plain instanceof Uint8Array) || plain.byteLength > MAX_SEALED_BYTES) throw new Error('Invalid plaintext size')
+  if (!(plain instanceof Uint8Array) || plain.byteLength > MAX_SEALED_BYTES - AES_GCM_IV_BYTES - AES_GCM_TAG_BYTES) throw new Error('Invalid plaintext size')
   const iv = crypto.getRandomValues(new Uint8Array(AES_GCM_IV_BYTES))
   const ct = new Uint8Array(await subtle.encrypt({name: 'AES-GCM', iv, tagLength: 128}, await aesKey(keyBytes), plain as BufferSource))
   const out = new Uint8Array(AES_GCM_IV_BYTES + ct.length)
