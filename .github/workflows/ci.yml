@@ -40,6 +40,8 @@ jobs:
         run: npx vitest run tests/call-signal-guard.test.ts --reporter=verbose
       - name: Stage 11G — P2P session binding and authorization tests
         run: npx vitest run tests/session-authorization.test.ts --reporter=verbose
+      - name: Stage 11H — P2P media transfer integrity tests
+        run: npx vitest run tests/media-transfer-guard.test.ts --reporter=verbose
       - name: Stage 1 — local data deletion and recovery tests
         run: npx vitest run tests/space-destroy.test.ts tests/unpair-space.test.ts --reporter=verbose
       - name: Stage 2 — P2P payload and location validation tests
