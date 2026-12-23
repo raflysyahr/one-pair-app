@@ -7,6 +7,7 @@ import {APP_ID} from './space'
 import {fromB64, toB64} from './util'
 import {getSpace} from './spaces'
 import {isPairingHello, isPairingPayload, isSealedWelcome, type PairingHello} from './pairing-validation'
+import {PairingSessionLifecycle} from './pairing-lifecycle'
 
 export type PairingPhase = 'connecting' | 'waiting' | 'request' | 'confirm' | 'done' | 'declined' | 'error'
 
@@ -33,6 +34,9 @@ export class PairingSession {
   private peerPid: string | null = null
   private accepting = false
   private processingWelcome = false
+  private readonly lifecycle = new PairingSessionLifecycle()
+  private peerGeneration = 0
+  private actions: Array<MessageAction<any>> = []
   private onChange: (v: PairingView) => void
   private role: 'host' | 'guest'
   private code: string
@@ -61,81 +65,127 @@ export class PairingSession {
   }
 
   private set(v: Partial<PairingView>) {
+    if (!this.lifecycle.isActive()) return
     this.view = {...this.view, ...v}
     this.onChange(this.view)
   }
 
+  private resetPendingPeer() {
+    this.lifecycle.clearTimer()
+    this.peerGeneration++
+    this.peerHello = null
+    this.peerPid = null
+    this.accepting = false
+    this.processingWelcome = false
+  }
+
+  private cleanupHandlers() {
+    if (this.room) {
+      this.room.onPeerJoin = () => {}
+      this.room.onPeerLeave = () => {}
+    }
+    for (const action of this.actions) action.onMessage = () => {}
+  }
+
   async start() {
-    this.kp = await newEcdh()
-    this.pub = await exportPub(this.kp)
-    const roomId = await sha256Hex(`pair|${this.code}`)
-    const room = joinRoom({appId: APP_ID, password: `pair:${this.code}`, rtcConfig: {iceServers: iceServers()}}, roomId)
-    this.room = room
-    const me = identity.get()
+    try {
+      this.kp = await newEcdh()
+      if (!this.lifecycle.isActive()) return
+      this.pub = await exportPub(this.kp)
+      if (!this.lifecycle.isActive()) return
+      const roomId = await sha256Hex(`pair|${this.code}`)
+      if (!this.lifecycle.isActive()) return
+      const room = joinRoom({appId: APP_ID, password: `pair:${this.code}`, rtcConfig: {iceServers: iceServers()}}, roomId)
+      this.room = room
+      const me = identity.get()
     const myHello: PairingHello = {device: me.deviceId, name: me.profile.name, emoji: me.profile.emoji, pub: this.pub}
 
     const hello = room.makeAction<PairingHello>('hello')
     const key = room.makeAction<PairingHello>('key')
     const welcome = room.makeAction<{sealed: string}>('welcome')
     const decline = room.makeAction<string>('decline')
-    this.act = {welcome, decline}
+      this.act = {welcome, decline}
+      this.actions = [hello, key, welcome, decline]
 
-    this.set({phase: 'waiting'})
+      this.set({phase: 'waiting'})
 
     if (this.role === 'guest') {
+      this.lifecycle.arm(90_000, () => {
+        this.set({phase: 'error', error: 'Pairing timed out. Check the code and try again.'})
+        this.leave()
+      })
       room.onPeerJoin = pid => {
         // Bind the session to the first rendezvous peer; later peers cannot replace it.
         if (this.peerPid) return
         this.peerPid = pid
+        this.lifecycle.arm(30_000, () => {
+          this.set({phase: 'error', error: 'The other device did not respond. Try pairing again.'})
+          this.leave()
+        })
         hello.send(myHello, {target: pid})
       }
       key.onMessage = async (h, {peerId}) => {
         if (this.view.phase !== 'waiting' || peerId !== this.peerPid || !isPairingHello(h) || h.device === me.deviceId) return
+        this.lifecycle.clearTimer()
         this.peerHello = h
         this.set({phase: 'confirm', peer: {name: h.name, emoji: h.emoji, device: h.device}})
         const emoji = await fingerprintEmoji(this.pub, h.pub, me.deviceId, h.device)
-        if (this.peerPid === peerId && this.isPhase('confirm')) this.set({emoji})
+        if (this.lifecycle.isActive() && this.peerPid === peerId && this.isPhase('confirm')) this.set({emoji})
       }
       welcome.onMessage = async (message, {peerId}) => {
         if (this.view.phase !== 'confirm' || this.processingWelcome || peerId !== this.peerPid || !isSealedWelcome(message)) return
         this.processingWelcome = true
+        this.lifecycle.clearTimer()
         try {
           if (!this.peerHello) throw new Error('No key exchange')
           const transcript = await pairingTranscriptHash(this.pub, me.deviceId, this.peerHello.pub, this.peerHello.device)
           const k = await hkdf(await ecdhSecret(this.kp, this.peerHello.pub), `pairing/v1/${transcript}`)
           const decoded = JSON.parse(new TextDecoder().decode(await open(k, message.sealed))) as unknown
+          if (!this.lifecycle.isActive() || this.peerPid !== peerId || !this.isPhase('confirm')) return
           if (!isPairingPayload(decoded) || decoded.hostDevice !== this.peerHello.device || decoded.guestDevice !== me.deviceId) throw new Error('Invalid pairing payload')
           const pairId = await this.storePair(decoded.secret, this.peerHello)
           const space = getSpace(pairId)
           await space?.ready
+          if (!this.lifecycle.isActive()) return
           this.set({phase: 'done', pairId})
           this.leave(1500)
         } catch (e) {
-          this.set({phase: 'error', error: (e as Error).message})
+          if (this.lifecycle.isActive()) this.set({phase: 'error', error: (e as Error).message})
         } finally {
           this.processingWelcome = false
         }
       }
       decline.onMessage = (_message, {peerId}) => {
-        if (peerId === this.peerPid && !this.processingWelcome && this.view.phase === 'confirm') this.set({phase: 'declined'})
+        if (peerId === this.peerPid && !this.processingWelcome && this.view.phase === 'confirm') {
+          this.set({phase: 'declined'})
+          this.leave()
+        }
       }
     } else {
       hello.onMessage = async (h, {peerId}) => {
         if (this.view.phase !== 'waiting' || this.peerPid || !isPairingHello(h) || h.device === me.deviceId) return
         this.peerHello = h
         this.peerPid = peerId
+        const generation = ++this.peerGeneration
+        this.lifecycle.arm(60_000, () => {
+          if (this.peerGeneration !== generation || this.accepting) return
+          this.resetPendingPeer()
+          this.set({phase: 'waiting', peer: undefined, emoji: undefined})
+        })
         key.send(myHello, {target: peerId})
         this.set({phase: 'request', peer: {name: h.name, emoji: h.emoji, device: h.device}})
         const emoji = await fingerprintEmoji(this.pub, h.pub, me.deviceId, h.device)
-        if (this.peerPid === peerId && this.isPhase('request')) this.set({emoji})
+        if (this.lifecycle.isActive() && this.peerGeneration === generation && this.peerPid === peerId && this.isPhase('request')) this.set({emoji})
       }
       room.onPeerLeave = pid => {
         if (pid === this.peerPid && this.view.phase === 'request') {
-          this.peerHello = null
-          this.peerPid = null
+          this.resetPendingPeer()
           this.set({phase: 'waiting', peer: undefined, emoji: undefined})
         }
       }
+    } catch (e) {
+      if (this.lifecycle.isActive()) this.set({phase: 'error', error: (e as Error).message})
+      this.leave()
     }
   }
 
@@ -147,21 +197,26 @@ export class PairingSession {
     const h = this.peerHello
     if (!h || !this.peerPid || this.role !== 'host' || this.view.phase !== 'request' || this.accepting) return
     const pid = this.peerPid
+    const generation = this.peerGeneration
     this.accepting = true
+    this.lifecycle.clearTimer()
     try {
       const pairs = identity.get().pairs
       const existing = pairs.find(p => p.id === restorePairId) ?? pairs.find(p => p.peerDevice === h.device)
       const secret = existing?.secret ?? toB64(crypto.getRandomValues(new Uint8Array(32)))
       const transcript = await pairingTranscriptHash(this.pub, identity.get().deviceId, h.pub, h.device)
+      if (!this.lifecycle.isActive() || this.peerGeneration !== generation || this.peerPid !== pid) return
       const k = await hkdf(await ecdhSecret(this.kp, h.pub), `pairing/v1/${transcript}`)
+      if (!this.lifecycle.isActive() || this.peerGeneration !== generation || this.peerPid !== pid) return
       const payload = {secret, mode: this.mode, since: this.since, hostDevice: identity.get().deviceId, guestDevice: h.device}
       const sealed = await seal(k, new TextEncoder().encode(JSON.stringify(payload)))
-      if (this.peerPid !== pid || this.view.phase !== 'request' || !this.room) return
+      if (!this.lifecycle.isActive() || this.peerGeneration !== generation || this.peerPid !== pid || this.view.phase !== 'request' || !this.room) return
       await this.act.welcome.send({sealed}, {target: pid})
-      if (this.peerPid !== pid || !this.room) return
+      if (!this.lifecycle.isActive() || this.peerGeneration !== generation || this.peerPid !== pid || this.view.phase !== 'request' || !this.room) return
       const pairId = await this.storePair(secret, h)
       const space = getSpace(pairId)
       await space?.ready
+      if (!this.lifecycle.isActive() || this.peerGeneration !== generation) return
       if (space && !space.meta.get('mode')) {
         space.doc.transact(() => {
           space.meta.set('mode', this.mode)
@@ -178,8 +233,7 @@ export class PairingSession {
   reject() {
     if (this.accepting) return
     if (this.peerPid) this.act.decline.send('no', {target: this.peerPid})
-    this.peerHello = null
-    this.peerPid = null
+    this.resetPendingPeer()
     this.set({phase: 'waiting', peer: undefined, emoji: undefined})
   }
 
@@ -194,9 +248,15 @@ export class PairingSession {
   }
 
   leave(delay = 0) {
+    if (!this.lifecycle.isActive()) return
+    this.lifecycle.close()
+    this.peerGeneration++
+    this.peerPid = null
+    this.peerHello = null
+    this.cleanupHandlers()
     const r = this.room
     this.room = null
-    this.peerPid = null
-    setTimeout(() => r?.leave(), delay)
+    if (delay > 0) setTimeout(() => r?.leave(), delay)
+    else void r?.leave()
   }
 }
