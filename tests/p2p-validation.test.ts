@@ -38,6 +38,7 @@ describe('P2P inbound payload validation', () => {
   it('accepts generated media metadata', () => {
     expect(isMediaMetadata({id: 'a1b2c3d4', mime: 'image/webp'})).toBe(true)
     expect(isMediaMetadata({id: 'a1b2c3d4', mime: 'audio/webm;codecs=opus', name: 'voice.webm'})).toBe(true)
+    expect(isMediaMetadata({id: 'a1b2c3d4', mime: 'image/webp', name: null})).toBe(true)
   })
 
   it('rejects malformed ids, mime types, and oversized names', () => {
@@ -53,6 +54,7 @@ describe('P2P control message validation', () => {
   it('accepts only bounded media request lists with valid ids', () => {
     expect(isMediaRequest(['abc123', 'def456'])).toBe(true)
     expect(isMediaRequest(['../other'])).toBe(false)
+    expect(isMediaRequest(['abc123', 'abc123'])).toBe(false)
     expect(isMediaRequest(new Array(201).fill('valid123'))).toBe(false)
     expect(isMediaId('abc123')).toBe(true)
     expect(isMediaId('ABC123')).toBe(false)
@@ -62,6 +64,8 @@ describe('P2P control message validation', () => {
     expect(isPresencePayload({status: 'online', battery: 75, charging: false, visible: true})).toBe(true)
     expect(isPresencePayload({battery: 150})).toBe(false)
     expect(isPresencePayload({visible: 'yes'})).toBe(false)
+    expect(isPresencePayload({status: 'online', unexpected: 'field'})).toBe(false)
+    expect(isPresencePayload([])).toBe(false)
     expect(isPresencePayload(null)).toBe(false)
   })
 
@@ -106,6 +110,7 @@ describe('location payload validation', () => {
     expect(isLocationPayload({...valid, ts: Date.now() + 6 * 60_000})).toBe(false)
     expect(isLocationPayload({...valid, sharing: 'yes'})).toBe(false)
     expect(isLocationPayload({...valid, label: 'x'.repeat(81)})).toBe(false)
+    expect(isLocationPayload({...valid, unexpected: true})).toBe(false)
     expect(isLocationPayload(null)).toBe(false)
   })
 })
@@ -121,9 +126,11 @@ describe('peer admission handshake validation', () => {
     expect(isPeerHandshakeHello({nonce: 'a'.repeat(31), device: '0123456789abcdef'})).toBe(false)
     expect(isPeerHandshakeHello({nonce: 'g'.repeat(32), device: '0123456789abcdef'})).toBe(false)
     expect(isPeerHandshakeHello({nonce: 'a'.repeat(32), device: 'attacker'})).toBe(false)
+    expect(isPeerHandshakeHello({nonce: 'a'.repeat(32), device: '0123456789abcdef', role: 'admin'})).toBe(false)
     expect(isPeerHandshakeHello(null)).toBe(false)
     expect(isPeerHandshakeProof({mac: 'b'.repeat(63)})).toBe(false)
     expect(isPeerHandshakeProof({mac: 'z'.repeat(64)})).toBe(false)
+    expect(isPeerHandshakeProof({mac: 'b'.repeat(64), algorithm: 'none'})).toBe(false)
     expect(isPeerHandshakeProof('b'.repeat(64))).toBe(false)
   })
 })
