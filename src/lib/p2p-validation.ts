@@ -107,7 +107,7 @@ export const isPeerHandshakeProof = (value: unknown): value is {mac: string} => 
 }
 
 
-export type P2PChannel = 'sv' | 'up' | 'media' | 'need' | 'typing' | 'presence' | 'call'
+export type P2PChannel = 'sv' | 'up' | 'media' | 'media-progress' | 'need' | 'typing' | 'presence' | 'call'
 
 /** Validate data before it is handed to a P2P send action. */
 export const isP2POutboundPayload = (channel: P2PChannel, value: unknown): boolean => {
@@ -129,6 +129,8 @@ export const P2P_RATE_LIMITS: Record<P2PChannel, RateLimit> = {
   sv:{windowMs:10_000,maxMessages:20,maxBytes:MAX_STATE_VECTOR_BYTES*4},
   up:{windowMs:10_000,maxMessages:120,maxBytes:32*1024*1024},
   media:{windowMs:60_000,maxMessages:8,maxBytes:400*1024*1024},
+  // Progress callbacks are cheap but can otherwise fill the bounded transfer registry.
+  'media-progress':{windowMs:10_000,maxMessages:120,maxBytes:0},
   need:{windowMs:10_000,maxMessages:20,maxBytes:64*1024},
   typing:{windowMs:10_000,maxMessages:30,maxBytes:1024},
   presence:{windowMs:10_000,maxMessages:20,maxBytes:8*1024},
