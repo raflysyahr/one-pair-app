@@ -7,6 +7,7 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 ## [Unreleased]
 
 ### Security
+- Reject duplicate in-flight media jobs per direction and cap concurrent inbound/outbound media operations before asynchronous storage or buffer work begins.
 - Bound concurrent inbound and outbound P2P media allocations to two active transfers and 256 MiB of reserved memory per Space instance; acquire reservations before Blob/ArrayBuffer allocation and release them on every completion or failure path.
 
 ### Security
