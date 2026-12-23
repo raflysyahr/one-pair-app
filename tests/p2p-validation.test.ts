@@ -12,7 +12,9 @@ import {
   MAX_MEDIA_BYTES,
   MAX_STATE_VECTOR_BYTES,
   MAX_UPDATE_BYTES,
-  toBinary
+  toBinary,
+  P2P_RATE_LIMITS,
+  P2PRateGuard
 } from '../src/lib/p2p-validation'
 
 describe('P2P inbound payload validation', () => {
@@ -123,5 +125,36 @@ describe('peer admission handshake validation', () => {
     expect(isPeerHandshakeProof({mac: 'b'.repeat(63)})).toBe(false)
     expect(isPeerHandshakeProof({mac: 'z'.repeat(64)})).toBe(false)
     expect(isPeerHandshakeProof('b'.repeat(64))).toBe(false)
+  })
+})
+
+
+describe('P2P inbound traffic budgets',()=>{
+  it('limits message counts per channel and resets after the window',()=>{
+    const guard=new P2PRateGuard()
+    for(let i=0;i<P2P_RATE_LIMITS.typing.maxMessages;i++) expect(guard.allow('typing',1,1000)).toBe(true)
+    expect(guard.allow('typing',1,1000)).toBe(false)
+    expect(guard.allow('typing',1,11_000)).toBe(true)
+  })
+  it('limits aggregate bytes and rejects an oversized individual message',()=>{
+    const guard=new P2PRateGuard()
+    expect(guard.allow('up',16*1024*1024,2000)).toBe(true)
+    expect(guard.allow('up',16*1024*1024,2001)).toBe(true)
+    expect(guard.allow('up',1,2002)).toBe(false)
+    expect(guard.allow('up',P2P_RATE_LIMITS.up.maxBytes+1,20_000)).toBe(false)
+  })
+  it('keeps channel budgets independent and rejects invalid byte counts',()=>{
+    const guard=new P2PRateGuard()
+    for(let i=0;i<P2P_RATE_LIMITS.call.maxMessages;i++) expect(guard.allow('call',1,3000)).toBe(true)
+    expect(guard.allow('call',1,3000)).toBe(false)
+    expect(guard.allow('presence',1,3000)).toBe(true)
+    expect(guard.allow('presence',-1,3000)).toBe(false)
+    expect(guard.allow('presence',1.5,3000)).toBe(false)
+  })
+  it('starts with a fresh budget for a new connection',()=>{
+    const oldGuard=new P2PRateGuard()
+    for(let i=0;i<P2P_RATE_LIMITS.call.maxMessages;i++) oldGuard.allow('call',1,4000)
+    expect(oldGuard.allow('call',1,4000)).toBe(false)
+    expect(new P2PRateGuard().allow('call',1,4000)).toBe(true)
   })
 })
