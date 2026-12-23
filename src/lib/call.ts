@@ -47,11 +47,12 @@ export class CallController {
   private pendingRemote: MediaStream | null = null
   private mediaGeneration = 0
   private flipGeneration = 0
+  private removeVisibilityListener: () => void
 
   constructor(space: Space) {
     this.space = space
     // Ringing in the background uses the native call notification; once the app is in front, ring in-app instead.
-    onAppVisibility(hidden => {
+    this.removeVisibilityListener = onAppVisibility(hidden => {
       if (this.state.phase !== 'incoming') return
       if (hidden) {
         stopRing()
@@ -293,6 +294,7 @@ export class CallController {
   }
 
   destroy() {
+    this.removeVisibilityListener()
     if (this.state.phase !== 'idle') this.hangup()
     else {
       this.mediaGeneration++
