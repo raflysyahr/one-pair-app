@@ -40,6 +40,8 @@ jobs:
         run: npx vitest run tests/backup-validation.test.ts --reporter=verbose
       - name: Stage 7 — media storage validation tests
         run: npx vitest run tests/media-storage.test.ts --reporter=verbose
+      - name: Stage 8 — async GPS resource lifecycle tests
+        run: npx vitest run tests/async-resource.test.ts --reporter=verbose
       - name: Full regression test suite
         run: npx vitest run --reporter=dot
       - name: TypeScript typecheck
