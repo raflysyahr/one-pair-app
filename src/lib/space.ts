@@ -263,6 +263,7 @@ export class Space {
   }
 
   async disconnect() {
+    this.call.onPeerLeft()
     const r = this.room
     this.room = null
     this.peerId = null
@@ -440,7 +441,7 @@ export class Space {
     if (this.destroyPromise) return this.destroyPromise
     this.destroyPromise = (async () => {
       if (!this.destroyed) {
-        this.call.hangup()
+        this.call.destroy()
         clearTimeout(this.typingTimer)
         clearTimeout(this.needTimer)
         await this.disconnect()
