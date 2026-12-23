@@ -11,6 +11,8 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 - Apply the Google-hosted Maven Central mirror to Android plugin buildscript repositories as well as root project repositories, reducing CI failures caused by Maven Central HTTP 429 responses.
 
 ### Security
+- Validate AES-GCM keys and ciphertext envelopes before WebCrypto operations; enforce canonical Base64, IV/tag minimums, and bounded ciphertext sizes while preserving the existing encrypted-data format.
+- Validate HKDF/PBKDF2 parameters and ECDH public-key encoding before deriving cryptographic material.
 - Add rendezvous, peer-response, and pairing-confirmation timeouts; invalidate stale asynchronous pairing work after peer departure or session closure, and detach room/action callbacks when leaving.
 - Bind the pairing ECDH key derivation and welcome payload to a canonical transcript containing both ephemeral public keys and device IDs; expand the visual short-authentication string to 48 bits.
 - Reject unexpected pairing message/payload fields, bind welcome messages to the expected host and guest identities, and prevent concurrent host acceptance or racing pairing requests.
