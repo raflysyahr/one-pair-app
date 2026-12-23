@@ -14,7 +14,7 @@ import {PeerAdmission} from './peer-admission'
 import {P2PSessionGuard} from './session-authorization'
 import {MediaTransferGuard} from './media-transfer-guard'
 import {P2PProtocolStateMachine} from './protocol-state-machine'
-import {isCallSignalPayload, isPeerHandshakeHello, isPeerHandshakeProof, isMediaId, isMediaMetadata, isMediaRequest, isPresencePayload, MAX_MEDIA_BYTES, MAX_STATE_VECTOR_BYTES, MAX_UPDATE_BYTES, P2PRateGuard, toBinary} from './p2p-validation'
+import {isCallSignalPayload, isPeerHandshakeHello, isPeerHandshakeProof, isMediaId, isMediaMetadata, isMediaRequest, isPresencePayload, isP2POutboundPayload, MAX_MEDIA_BYTES, MAX_STATE_VECTOR_BYTES, MAX_UPDATE_BYTES, P2PRateGuard, toBinary} from './p2p-validation'
 import type {
   DailyEntry,
   DailyPhoto,
@@ -113,7 +113,7 @@ export class Space {
     this.call = new CallController(this)
 
     this.doc.on('update', (update: Uint8Array, origin: unknown) => {
-      if (origin !== 'remote' && this.peerId) this.act?.up.send(update, {target: this.peerId}).catch(() => {})
+      if (origin !== 'remote' && this.canSendToPeer() && isP2POutboundPayload('up', update)) this.act?.up.send(update, {target: this.peerId!}).catch(() => {})
       if (origin === 'remote') this.scheduleNeedCheck()
       this.bump()
     })
@@ -152,6 +152,12 @@ export class Space {
   }
 
   // ---------- networking ----------
+
+  /** Outbound actions are allowed only for the currently admitted, online peer session. */
+  private canSendToPeer(peerId = this.peerId, generation = this.connectionEpoch.current()) {
+    return !!peerId && this.isCurrentConnection(generation) && this.online &&
+      this.peerId === peerId && !!this.room
+  }
 
   async connect() {
     if (this.disconnectPromise) await this.disconnectPromise
@@ -247,7 +253,7 @@ export class Space {
       try {
         const response = Y.encodeStateAsUpdate(this.doc, vector)
         // Do not let a valid but very old state vector trigger an unbounded response.
-        if (response.byteLength <= MAX_UPDATE_BYTES) this.act.up.send(response, {target: peerId})
+        if (isP2POutboundPayload('up', response) && this.canSendToPeer(peerId, generation)) this.act.up.send(response, {target: peerId})
       } catch {
         // Ignore malformed state vectors from the remote peer.
       }
@@ -333,7 +339,8 @@ export class Space {
       this.peerId = peerId
       this.reconnectBackoff.reset()
       this.conn = 'online'
-      this.act.sv.send(Y.encodeStateVector(this.doc), {target: peerId})
+      const stateVector = Y.encodeStateVector(this.doc)
+      if (isP2POutboundPayload('sv', stateVector) && this.canSendToPeer(peerId, generation)) this.act.sv.send(stateVector, {target: peerId})
       this.act.presence.send(this.myPresence, {target: peerId})
       this.scheduleNeedCheck(2500)
       this.bump()
@@ -430,16 +437,18 @@ export class Space {
   }
 
   sendCallSignal(msg: Record<string, string | boolean | number>) {
-    if (this.peerId) this.act.call.send(msg, {target: this.peerId}).catch(() => {})
+    if (isP2POutboundPayload('call', msg) && this.canSendToPeer()) this.act.call.send(msg, {target: this.peerId!}).catch(() => {})
   }
 
   setTyping(t: boolean) {
-    if (this.peerId) this.act.typing.send(t, {target: this.peerId}).catch(() => {})
+    if (isP2POutboundPayload('typing', t) && this.canSendToPeer()) this.act.typing.send(t, {target: this.peerId!}).catch(() => {})
   }
 
   setPresence(p: Presence) {
-    this.myPresence = {...this.myPresence, ...p}
-    if (this.peerId) this.act.presence.send(this.myPresence, {target: this.peerId}).catch(() => {})
+    const next = {...this.myPresence, ...p}
+    if (!isP2POutboundPayload('presence', next)) return
+    this.myPresence = next
+    if (this.canSendToPeer()) this.act.presence.send(this.myPresence, {target: this.peerId!}).catch(() => {})
   }
 
   sendTouch(kind: string) {
@@ -456,15 +465,17 @@ export class Space {
   ) {
     const generation = expectedGeneration
     const peerId = expectedPeerId
-    if (!peerId || !isMediaId(id) || !this.isCurrentConnection(generation) || peerId !== this.peerId || !sessionIsCurrent()) return
+    if (!peerId || !isMediaId(id) || !this.canSendToPeer(peerId, generation) || !sessionIsCurrent()) return
     const rec = await getMedia(id)
-    if (!rec || !this.isCurrentConnection(generation) || peerId !== this.peerId || !sessionIsCurrent()) return
+    if (!rec || !this.canSendToPeer(peerId, generation) || !sessionIsCurrent()) return
     const buf = new Uint8Array(await rec.blob.arrayBuffer())
-    if (!this.isCurrentConnection(generation) || peerId !== this.peerId || !sessionIsCurrent()) return
+    if (!this.canSendToPeer(peerId, generation) || !sessionIsCurrent()) return
+    const metadata = {id, mime: rec.mime, name: rec.name ?? null}
+    if (buf.byteLength > MAX_MEDIA_BYTES || !isP2POutboundPayload('media', metadata) || !this.canSendToPeer(peerId, generation)) return
     await this.act.media
       .send(buf, {
         target: peerId,
-        metadata: {id, mime: rec.mime, name: rec.name ?? null},
+        metadata,
         onProgress: p => {
           if (!this.isCurrentConnection(generation) || peerId !== this.peerId || !sessionIsCurrent()) return
           this.transfers.set(id, p)
@@ -511,9 +522,11 @@ export class Space {
         if (!(await hasMedia(id))) missing.push(id)
         if (!this.isCurrentConnection(generation) || peerId !== this.peerId) return
       }
-      if (missing.length && this.isCurrentConnection(generation) && peerId === this.peerId) {
-        missing.forEach(id => this.requested.add(id))
-        this.act.need.send(missing, {target: peerId}).catch(() => {})
+      if (missing.length && this.canSendToPeer(peerId, generation)) {
+        const batch = missing.slice(0, 200)
+        if (!isP2POutboundPayload('need', batch)) return
+        batch.forEach(id => this.requested.add(id))
+        this.act.need.send(batch, {target: peerId}).catch(() => {})
         // Keep retry timers owned by this connection so disconnect can clean them up.
         const retryTimer = setTimeout(() => {
           this.mediaRequestTimers.delete(retryTimer)
