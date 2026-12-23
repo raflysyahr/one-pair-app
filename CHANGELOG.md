@@ -11,6 +11,7 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 - Apply the Google-hosted Maven Central mirror to Android plugin buildscript repositories as well as root project repositories, reducing CI failures caused by Maven Central HTTP 429 responses.
 
 ### Security
+- Validate inbound Yjs updates in an isolated document before applying them; cap decoded struct and delete-range complexity, validate state vectors, and bound generated sync responses.
 - Apply per-peer inbound message and byte budgets to Yjs updates, state vectors, media transfers, media requests, presence, typing and call signals to limit resource-exhaustion abuse by an admitted peer.
 - Validate AES-GCM keys and ciphertext envelopes before WebCrypto operations; enforce canonical Base64, IV/tag minimums, and bounded ciphertext sizes while preserving the existing encrypted-data format.
 - Validate HKDF/PBKDF2 parameters and ECDH public-key encoding before deriving cryptographic material.
