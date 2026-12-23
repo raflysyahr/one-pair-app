@@ -26,6 +26,8 @@ jobs:
         run: npm install --no-save --package-lock=false vitest@4.0.16 fake-indexeddb@6.2.4
 
       # Stage-specific tests make failures easier to locate in the Actions log.
+      - name: Stage 11A — cryptographic input and AES-GCM envelope tests
+        run: npx vitest run tests/crypto-hardening.test.ts --reporter=verbose
       - name: Stage 1 — local data deletion and recovery tests
         run: npx vitest run tests/space-destroy.test.ts tests/unpair-space.test.ts --reporter=verbose
       - name: Stage 2 — P2P payload and location validation tests
