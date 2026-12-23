@@ -64,9 +64,14 @@ describe('P2P control message validation', () => {
   })
 
   it('accepts known call signals and rejects malformed signals', () => {
-    expect(isCallSignalPayload({t: 'ring', id: 'call123', video: true})).toBe(true)
+    expect(isCallSignalPayload({t: 'ring', id: 'call12345678', video: true})).toBe(true)
+    expect(isCallSignalPayload({t: 'accept', id: 'call12345678'})).toBe(true)
     expect(isCallSignalPayload({t: 'admin', id: 'call123'})).toBe(false)
-    expect(isCallSignalPayload({t: 'ring', id: ''})).toBe(false)
+    expect(isCallSignalPayload({t: 'ring', id: '' , video: true})).toBe(false)
+    expect(isCallSignalPayload({t: 'ring', id: 'call12345678'})).toBe(false)
+    expect(isCallSignalPayload({t: 'accept', id: 'call12345678', video: true})).toBe(false)
+    expect(isCallSignalPayload({t: 'end', id: 'call12345678', admin: true})).toBe(false)
+    expect(isCallSignalPayload({t: 'ring', id: 'call12345678', video: true, extra: 'x'})).toBe(false)
     expect(isCallSignalPayload(null)).toBe(false)
   })
 })
