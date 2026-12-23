@@ -7,6 +7,7 @@ import {iceServers} from './settings'
 import {getMedia, hasMedia, putMedia} from './idb'
 import {fromB64, todayKey, toHex, uid} from './util'
 import {CallController} from './call'
+import {PeerAdmission} from './peer-admission'
 import {isCallSignalPayload, isPeerHandshakeHello, isPeerHandshakeProof, isMediaId, isMediaMetadata, isMediaRequest, isPresencePayload, MAX_MEDIA_BYTES, MAX_STATE_VECTOR_BYTES, MAX_UPDATE_BYTES, toBinary} from './p2p-validation'
 import type {
   DailyEntry,
@@ -148,6 +149,7 @@ export class Space {
     const authKey = await hkdf(this.secret, 'auth')
     const me = this.me
     const peer = this.peer
+    const admission = new PeerAdmission()
 
     this.conn = 'searching'
     this.bump()
@@ -158,16 +160,25 @@ export class Space {
       {
         handshakeTimeoutMs: 15000,
         // Mutual challenge-response: only the device holding the pair secret can join.
-        onPeerHandshake: async (_pid, send, receive) => {
-          const myNonce = toHex(crypto.getRandomValues(new Uint8Array(16)))
-          await send({nonce: myNonce, device: me})
-          const {data: hello} = await receive()
-          if (!isPeerHandshakeHello(hello) || hello.device !== peer) throw new Error('unknown device')
-          const h = hello
-          await send({mac: await hmacHex(authKey, `${h.nonce}|${me}`)})
-          const {data: proof} = await receive()
-          const expected = await hmacHex(authKey, `${myNonce}|${peer}`)
-          if (!isPeerHandshakeProof(proof) || !timingSafeEqual(proof.mac, expected)) throw new Error('bad proof')
+        onPeerHandshake: async (pid, send, receive) => {
+          // Admit only one authenticated remote peer at a time. A second tab/device
+          // cannot race the active peer or receive shared document/actions.
+          if (!admission.begin(pid)) throw new Error('another peer is already connecting')
+          try {
+            const myNonce = toHex(crypto.getRandomValues(new Uint8Array(16)))
+            await send({nonce: myNonce, device: me})
+            const {data: hello} = await receive()
+            if (!isPeerHandshakeHello(hello) || hello.device !== peer) throw new Error('unknown device')
+            const h = hello
+            await send({mac: await hmacHex(authKey, `${h.nonce}|${me}`)})
+            const {data: proof} = await receive()
+            const expected = await hmacHex(authKey, `${myNonce}|${peer}`)
+            if (!isPeerHandshakeProof(proof) || !timingSafeEqual(proof.mac, expected)) throw new Error('bad proof')
+            if (!admission.complete(pid)) throw new Error('peer admission expired')
+          } catch (error) {
+            admission.fail(pid)
+            throw error
+          }
         }
       }
     )
@@ -184,6 +195,7 @@ export class Space {
     }
 
     this.act.sv.onMessage = (sv, {peerId}) => {
+      if (!admission.isActive(peerId) || peerId !== this.peerId) return
       const vector = toBinary(sv, MAX_STATE_VECTOR_BYTES)
       if (!vector) return
       try {
@@ -192,7 +204,8 @@ export class Space {
         // Ignore malformed state vectors from the remote peer.
       }
     }
-    this.act.up.onMessage = up => {
+    this.act.up.onMessage = (up, {peerId}) => {
+      if (!admission.isActive(peerId) || peerId !== this.peerId) return
       const update = toBinary(up, MAX_UPDATE_BYTES)
       if (!update) return
       try {
@@ -202,12 +215,14 @@ export class Space {
       }
     }
 
-    this.act.media.onReceiveProgress = (p, {metadata}) => {
+    this.act.media.onReceiveProgress = (p, {peerId, metadata}) => {
+      if (!admission.isActive(peerId) || peerId !== this.peerId) return
       if (!isMediaMetadata(metadata) || !Number.isFinite(p) || p < 0 || p > 1) return
       this.transfers.set(metadata.id, p)
       this.bump()
     }
-    this.act.media.onMessage = async (data, {metadata}) => {
+    this.act.media.onMessage = async (data, {peerId, metadata}) => {
+      if (!admission.isActive(peerId) || peerId !== this.peerId) return
       if (!isMediaMetadata(metadata)) return
       const bytes = toBinary(data, MAX_MEDIA_BYTES)
       if (!bytes) return
@@ -216,27 +231,32 @@ export class Space {
       this.requested.delete(metadata.id)
       this.bump()
     }
-    this.act.need.onMessage = async ids => {
+    this.act.need.onMessage = async (ids, {peerId}) => {
+      if (!admission.isActive(peerId) || peerId !== this.peerId) return
       if (!isMediaRequest(ids)) return
       for (const id of ids) await this.pushMedia(id)
     }
-    this.act.typing.onMessage = t => {
+    this.act.typing.onMessage = (t, {peerId}) => {
+      if (!admission.isActive(peerId) || peerId !== this.peerId) return
       if (typeof t !== 'boolean') return
       this.peerTyping = t
       clearTimeout(this.typingTimer)
       if (t) this.typingTimer = setTimeout(() => ((this.peerTyping = false), this.bump()), 6000)
       this.bump()
     }
-    this.act.presence.onMessage = p => {
+    this.act.presence.onMessage = (p, {peerId}) => {
+      if (!admission.isActive(peerId) || peerId !== this.peerId) return
       if (!isPresencePayload(p)) return
       this.peerPresence = p
       this.bump()
     }
-    this.act.call.onMessage = msg => {
+    this.act.call.onMessage = (msg, {peerId}) => {
+      if (!admission.isActive(peerId) || peerId !== this.peerId) return
       if (isCallSignalPayload(msg)) this.call.onSignal(msg)
     }
 
     room.onPeerJoin = peerId => {
+      if (!admission.isActive(peerId) || this.peerId) return
       this.peerId = peerId
       this.conn = 'online'
       this.act.sv.send(Y.encodeStateVector(this.doc), {target: peerId})
@@ -246,6 +266,7 @@ export class Space {
     }
     room.onPeerLeave = peerId => {
       if (peerId !== this.peerId) return
+      admission.leave(peerId)
       this.peerId = null
       this.peerTyping = false
       this.conn = 'searching'
@@ -253,7 +274,10 @@ export class Space {
       this.call.onPeerLeft()
       this.bump()
     }
-    room.onPeerStream = stream => this.call.onRemoteStream(stream)
+    room.onPeerStream = (stream, peerId) => {
+      if (!admission.isActive(peerId) || peerId !== this.peerId) return
+      this.call.onRemoteStream(stream)
+    }
   }
 
   /** Called when the partner re-paired from a new install (same space, new device id). */
