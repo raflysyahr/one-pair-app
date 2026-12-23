@@ -51,13 +51,14 @@ export const isPresencePayload = (value: unknown): value is {
 export const isCallSignalPayload = (value: unknown): value is Record<string, string | boolean | number> => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const msg = value as Record<string, unknown>
-  return (
-    ['ring', 'accept', 'decline', 'busy', 'cancel', 'end'].includes(String(msg.t)) &&
-    typeof msg.id === 'string' &&
-    msg.id.length > 0 &&
-    msg.id.length <= 64 &&
-    (msg.video === undefined || typeof msg.video === 'boolean')
-  )
+  if (typeof msg.t !== 'string' || typeof msg.id !== 'string' || !/^[0-9a-z]{12}$/.test(msg.id)) return false
+  const keys = Object.keys(msg)
+  if (msg.t === 'ring') {
+    return keys.every(k => k === 't' || k === 'id' || k === 'video') &&
+      keys.length === 3 && typeof msg.video === 'boolean'
+  }
+  if (!['accept', 'decline', 'busy', 'cancel', 'end'].includes(msg.t)) return false
+  return keys.length === 2 && keys.every(k => k === 't' || k === 'id')
 }
 
 
