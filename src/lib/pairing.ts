@@ -124,6 +124,15 @@ export class PairingSession {
         })
         hello.send(myHello, {target: pid})
       }
+      room.onPeerLeave = pid => {
+        if (pid !== this.peerPid) return
+        this.resetPendingPeer()
+        this.set({phase: 'waiting', peer: undefined, emoji: undefined})
+        this.lifecycle.arm(90_000, () => {
+          this.set({phase: 'error', error: 'Pairing timed out. Check the code and try again.'})
+          this.leave()
+        })
+      }
       key.onMessage = async (h, {peerId}) => {
         if (this.view.phase !== 'waiting' || peerId !== this.peerPid || !isPairingHello(h) || h.device === me.deviceId) return
         this.lifecycle.arm(60_000, () => {
@@ -146,7 +155,7 @@ export class PairingSession {
           const decoded = JSON.parse(new TextDecoder().decode(await open(k, message.sealed))) as unknown
           if (!this.lifecycle.isActive() || this.peerPid !== peerId || !this.isPhase('confirm')) return
           if (!isPairingPayload(decoded) || decoded.hostDevice !== this.peerHello.device || decoded.guestDevice !== me.deviceId) throw new Error('Invalid pairing payload')
-          const pairId = await this.storePair(decoded.secret, this.peerHello)
+          const pairId = await this.storePair(decoded.secret, this.peerHello, () => this.lifecycle.isActive() && this.peerPid === peerId && this.isPhase('confirm'))
           const space = getSpace(pairId)
           await space?.ready
           if (!this.lifecycle.isActive()) return
@@ -220,7 +229,7 @@ export class PairingSession {
       if (!this.lifecycle.isActive() || this.peerGeneration !== generation || this.peerPid !== pid || this.view.phase !== 'request' || !this.room) return
       await this.act.welcome.send({sealed}, {target: pid})
       if (!this.lifecycle.isActive() || this.peerGeneration !== generation || this.peerPid !== pid || this.view.phase !== 'request' || !this.room) return
-      const pairId = await this.storePair(secret, h)
+      const pairId = await this.storePair(secret, h, () => this.lifecycle.isActive() && this.peerGeneration === generation && this.peerPid === pid)
       const space = getSpace(pairId)
       await space?.ready
       if (!this.lifecycle.isActive() || this.peerGeneration !== generation) return
@@ -244,8 +253,9 @@ export class PairingSession {
     this.set({phase: 'waiting', peer: undefined, emoji: undefined})
   }
 
-  private async storePair(secret: string, h: PairingHello) {
+  private async storePair(secret: string, h: PairingHello, isCurrent: () => boolean = () => true) {
     const id = await hkdfHex(fromB64(secret), 'id', 16)
+    if (!isCurrent()) throw new Error('Pairing session was cancelled')
     addPair({id, secret, peerDevice: h.device, peerName: h.name, createdAt: Date.now()})
     // Done here rather than in the UI: on first pairing the Pair screen unmounts as soon as the pair exists.
     settings.set({activePairId: id})
