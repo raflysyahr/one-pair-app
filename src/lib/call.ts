@@ -202,7 +202,9 @@ export class CallController {
     }
     try {
       old.stop()
-      const track = (await open(next)) ?? (await open(facing))
+      const first = await open(next)
+      if (generation !== this.flipGeneration) { first?.stop(); return }
+      const track = first ?? (await open(facing))
       if (!track) throw new Error('No camera available')
       if (generation !== this.flipGeneration || this.state.phase !== 'active' || this.state.local !== local) {
         track.stop()
