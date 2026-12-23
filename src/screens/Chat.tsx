@@ -249,10 +249,13 @@ const Composer = ({space, reply, clearReply}: {space: Space; reply: Msg | null; 
   const [extra, setExtra] = useState(false)
   const [stickers, setStickers] = useState(false)
   const [rec, setRec] = useState<VoiceRecorder | null>(null)
+  const recRef = useRef<VoiceRecorder | null>(null)
   const [recT, setRecT] = useState(0)
   const enterToSend = settings.use(s => s.enterToSend)
   const typingRef = useRef(0)
   const taRef = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => () => recRef.current?.cancel(), [])
 
   useEffect(() => {
     if (!rec) return
@@ -323,7 +326,8 @@ const Composer = ({space, reply, clearReply}: {space: Space; reply: Msg | null; 
   const startRec = async () => {
     try {
       const r = new VoiceRecorder()
-      if (!(await r.start())) return
+      recRef.current = r
+      if (!(await r.start())) { recRef.current = null; return }
       setRec(r)
       haptic('medium')
     } catch {
@@ -333,6 +337,7 @@ const Composer = ({space, reply, clearReply}: {space: Space; reply: Msg | null; 
 
   const stopRec = async (sendIt: boolean) => {
     const r = rec
+    recRef.current = null
     setRec(null)
     setRecT(0)
     if (!r) return
