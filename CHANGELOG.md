@@ -7,6 +7,8 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 ## [Unreleased]
 
 ### Security
+- Bind every P2P action and incoming media stream to the single peer admitted by the authenticated handshake; reject concurrent/extra peer connections and messages from non-active peer IDs.
+- Enforce exact call-signal schemas, including 12-character call IDs, mandatory video flags for ring messages, and rejection of unexpected fields.
 - Guard asynchronous GPS watcher creation with per-pair lifecycle generations; late permission/watch completions are immediately cleared and cannot publish stale live locations.
 - Stop camera and microphone streams that resolve after a call is cancelled or ended; invalidate pending camera flips and video upgrades, and clean up voice-note recording streams on cancel, completion, or chat unmount.
 - Validate peer-admission challenge and HMAC proof fields before using them during the P2P handshake.
