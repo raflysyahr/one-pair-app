@@ -6,6 +6,10 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 
 ## [Unreleased]
 
+### Fixed
+- Avoid TypeScript stale-phase narrowing errors after asynchronous pairing fingerprint calculations.
+- Apply the Google-hosted Maven Central mirror to Android plugin buildscript repositories as well as root project repositories, reducing CI failures caused by Maven Central HTTP 429 responses.
+
 ### Security
 - Bind the pairing ECDH key derivation and welcome payload to a canonical transcript containing both ephemeral public keys and device IDs; expand the visual short-authentication string to 48 bits.
 - Reject unexpected pairing message/payload fields, bind welcome messages to the expected host and guest identities, and prevent concurrent host acceptance or racing pairing requests.
