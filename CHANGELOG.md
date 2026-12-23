@@ -7,6 +7,7 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 ## [Unreleased]
 
 ### Security
+- Reject invalid or backward-moving clock values in P2P traffic budgets; clock rollback can no longer reset per-channel rate limits before their original windows expire.
 - Validate every outbound P2P channel payload before sending, enforce media/control-message bounds, and require the current admitted online peer session for outbound actions.
 - Enforce strict allowlisted fields for P2P handshake, media metadata, presence, and location payloads; reject duplicate media requests and malformed object shapes before protocol processing.
 ### Fixed
