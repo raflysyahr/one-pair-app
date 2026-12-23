@@ -294,8 +294,13 @@ export class Space {
         const releaseMemory = this.mediaMemory.acquire(bytes.byteLength)
         if (!releaseMemory) return
         try {
-          await putMedia(metadata.id, new Blob([bytes as BlobPart], {type: metadata.mime}), metadata.name ?? undefined)
-          if (!this.isCurrentConnection(generation) || peerId !== this.peerId || !sessionGuard.isCurrent(peerId, generation, token)) return
+          const stored = await putMedia(
+            metadata.id,
+            new Blob([bytes as BlobPart], {type: metadata.mime}),
+            metadata.name ?? undefined,
+            () => this.isCurrentConnection(generation) && peerId === this.peerId && sessionGuard.isCurrent(peerId, generation, token)
+          )
+          if (!stored || !this.isCurrentConnection(generation) || peerId !== this.peerId || !sessionGuard.isCurrent(peerId, generation, token)) return
           if (!mediaGuard.complete(metadata.id)) return
           this.transfers.delete(metadata.id)
           this.requested.delete(metadata.id)
