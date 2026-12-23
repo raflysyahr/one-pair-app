@@ -1,4 +1,5 @@
 import * as Y from 'yjs'
+import * as encoding from 'lib0/encoding'
 import type {PairRecord, Profile} from './identity'
 
 export const MAX_BACKUP_FILE_BYTES = 64 * 1024 * 1024
@@ -118,13 +119,13 @@ export const isValidYjsStateVector = (stateVector: Uint8Array): boolean => {
     // Yjs accepts some valid prefixes while ignoring trailing bytes. Require
     // a canonical round-trip so hidden/trailing data and duplicate client IDs
     // cannot pass validation.
-    const encoder = Y.createEncoder()
-    Y.writeVarUint(encoder, decoded.size)
-    for (const [client, clock] of [...decoded.entries()].sort(([a], [b]) => a - b)) {
-      Y.writeVarUint(encoder, client)
-      Y.writeVarUint(encoder, clock)
+    const encoder = encoding.createEncoder()
+    encoding.writeVarUint(encoder, decoded.size)
+    for (const [client, clock] of decoded.entries()) {
+      encoding.writeVarUint(encoder, client)
+      encoding.writeVarUint(encoder, clock)
     }
-    const canonical = Y.toUint8Array(encoder)
+    const canonical = encoding.toUint8Array(encoder)
     if (canonical.byteLength !== stateVector.byteLength) return false
     for (let i = 0; i < canonical.byteLength; i++) {
       if (canonical[i] !== stateVector[i]) return false
