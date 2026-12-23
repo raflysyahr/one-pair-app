@@ -141,9 +141,12 @@ export class P2PRateGuard {
 
   allow(channel:P2PChannel,bytes=0,now=Date.now()):boolean {
     const limit=P2P_RATE_LIMITS[channel]
-    if (!limit || !Number.isSafeInteger(bytes) || bytes<0 || bytes>limit.maxBytes || !Number.isFinite(now)) return false
+    if (!limit || !Number.isSafeInteger(bytes) || bytes<0 || bytes>limit.maxBytes || !Number.isSafeInteger(now) || now<0) return false
     let window=this.windows.get(channel)
-    if (!window || now<window.startedAt || now-window.startedAt>=limit.windowMs) {
+    // A wall-clock rollback must never grant a fresh budget. Fail closed until
+    // the clock reaches the original window's expiry.
+    if (window && now<window.startedAt) return false
+    if (!window || now-window.startedAt>=limit.windowMs) {
       window={startedAt:now,messages:0,bytes:0}
       this.windows.set(channel,window)
     }
