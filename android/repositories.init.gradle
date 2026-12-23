@@ -1,0 +1,16 @@
+// Add a Google-hosted Maven Central mirror to every project's buildscript
+// repositories before individual Android plugins add Maven Central.
+allprojects { project ->
+    project.buildscript.repositories {
+        maven {
+            name = "googleHostedMavenCentral"
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
+    }
+    project.repositories {
+        maven {
+            name = "googleHostedMavenCentral"
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
+    }
+}
