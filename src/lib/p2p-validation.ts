@@ -2,7 +2,13 @@ export const MAX_MEDIA_BYTES = 200 * 1024 * 1024
 export const MAX_UPDATE_BYTES = 16 * 1024 * 1024
 export const MAX_STATE_VECTOR_BYTES = 1024 * 1024
 
-export type IncomingMediaMetadata = {id: string; mime: string; name?: string}
+export type IncomingMediaMetadata = {id: string; mime: string; name?: string | null}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+
+const hasOnlyKeys = (value: Record<string, unknown>, allowed: readonly string[]) =>
+  Object.keys(value).every(key => allowed.includes(key))
 
 export const toBinary = (value: unknown, maxBytes: number): Uint8Array | null => {
   let bytes: Uint8Array
@@ -14,8 +20,8 @@ export const toBinary = (value: unknown, maxBytes: number): Uint8Array | null =>
 }
 
 export const isMediaMetadata = (value: unknown): value is IncomingMediaMetadata => {
-  if (!value || typeof value !== 'object') return false
-  const metadata = value as Record<string, unknown>
+  if (!isRecord(value) || !hasOnlyKeys(value, ['id', 'mime', 'name'])) return false
+  const metadata = value
   return (
     typeof metadata.id === 'string' &&
     /^[a-z0-9]{1,64}$/.test(metadata.id) &&
@@ -32,13 +38,13 @@ export const isMediaId = (value: unknown): value is string =>
   typeof value === 'string' && /^[a-z0-9]{1,64}$/.test(value)
 
 export const isMediaRequest = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.length <= 200 && value.every(isMediaId)
+  Array.isArray(value) && value.length <= 200 && value.every(isMediaId) && new Set(value).size === value.length
 
 export const isPresencePayload = (value: unknown): value is {
   status?: string; battery?: number; charging?: boolean; tz?: string; visible?: boolean
 } => {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
-  const p = value as Record<string, unknown>
+  if (!isRecord(value) || !hasOnlyKeys(value, ['status', 'battery', 'charging', 'tz', 'visible'])) return false
+  const p = value
   return (
     (p.status === undefined || (typeof p.status === 'string' && p.status.length <= 40)) &&
     (p.battery === undefined || (typeof p.battery === 'number' && Number.isFinite(p.battery) && p.battery >= 0 && p.battery <= 100)) &&
@@ -63,8 +69,8 @@ export const isCallSignalPayload = (value: unknown): value is Record<string, str
 
 
 export const isLocationFix = (value: unknown): value is {lat: number; lng: number; acc: number} => {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
-  const fix = value as Record<string, unknown>
+  if (!isRecord(value) || !hasOnlyKeys(value, ['lat', 'lng', 'acc'])) return false
+  const fix = value
   return (
     typeof fix.lat === 'number' && Number.isFinite(fix.lat) && fix.lat >= -90 && fix.lat <= 90 &&
     typeof fix.lng === 'number' && Number.isFinite(fix.lng) && fix.lng >= -180 && fix.lng <= 180 &&
@@ -75,9 +81,9 @@ export const isLocationFix = (value: unknown): value is {lat: number; lng: numbe
 export const isLocationPayload = (value: unknown): value is {
   lat: number; lng: number; acc: number; ts: number; sharing: boolean; label?: string
 } => {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
-  const loc = value as Record<string, unknown>
-  if (!isLocationFix(value)) return false
+  if (!isRecord(value) || !hasOnlyKeys(value, ['lat', 'lng', 'acc', 'ts', 'sharing', 'label'])) return false
+  const loc = value
+  if (!isLocationFix({lat: loc.lat, lng: loc.lng, acc: loc.acc})) return false
   return (
     typeof loc.ts === 'number' && Number.isFinite(loc.ts) && loc.ts > 0 && loc.ts <= Date.now() + 5 * 60_000 &&
     typeof loc.sharing === 'boolean' &&
@@ -87,16 +93,16 @@ export const isLocationPayload = (value: unknown): value is {
 
 /** Validate the first mutual-authentication challenge exchanged inside a private room. */
 export const isPeerHandshakeHello = (value: unknown): value is {nonce: string; device: string} => {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
-  const hello = value as Record<string, unknown>
+  if (!isRecord(value) || !hasOnlyKeys(value, ['nonce', 'device'])) return false
+  const hello = value
   return typeof hello.nonce === 'string' && /^[0-9a-f]{32}$/.test(hello.nonce) &&
     typeof hello.device === 'string' && /^[0-9a-z]{16}$/.test(hello.device)
 }
 
 /** HMAC-SHA256 proof must be exactly 32 bytes represented as lowercase hex. */
 export const isPeerHandshakeProof = (value: unknown): value is {mac: string} => {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
-  const proof = value as Record<string, unknown>
+  if (!isRecord(value) || !hasOnlyKeys(value, ['mac'])) return false
+  const proof = value
   return typeof proof.mac === 'string' && /^[0-9a-f]{64}$/.test(proof.mac)
 }
 
