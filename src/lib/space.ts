@@ -13,6 +13,7 @@ import {ReconnectBackoff} from './reconnect-backoff'
 import {PeerAdmission} from './peer-admission'
 import {P2PSessionGuard} from './session-authorization'
 import {MediaTransferGuard} from './media-transfer-guard'
+import {P2PMediaMemoryBudget} from './p2p-media-memory-budget'
 import {P2PProtocolStateMachine} from './protocol-state-machine'
 import {isCallSignalPayload, isPeerHandshakeHello, isPeerHandshakeProof, isMediaId, isMediaMetadata, isMediaRequest, isPresencePayload, isP2POutboundPayload, MAX_MEDIA_BYTES, MAX_STATE_VECTOR_BYTES, MAX_UPDATE_BYTES, P2PRateGuard, toBinary} from './p2p-validation'
 import type {
@@ -194,6 +195,7 @@ export class Space {
     let sessionGuardToken: number | null = null
     const traffic = new P2PRateGuard()
     const mediaGuard = new MediaTransferGuard()
+    const mediaMemory = new P2PMediaMemoryBudget()
 
     this.conn = 'searching'
     this.bump()
@@ -284,12 +286,18 @@ export class Space {
       if (token === null) return
       const bytes = toBinary(data, MAX_MEDIA_BYTES)
       if (!bytes || !traffic.allow('media', bytes.byteLength)) return
-      await putMedia(metadata.id, new Blob([bytes as BlobPart], {type: metadata.mime}), metadata.name ?? undefined)
-      if (!this.isCurrentConnection(generation) || peerId !== this.peerId || !sessionGuard.isCurrent(peerId, generation, token)) return
-      if (!mediaGuard.complete(metadata.id)) return
-      this.transfers.delete(metadata.id)
-      this.requested.delete(metadata.id)
-      this.bump()
+      const releaseMemory = mediaMemory.acquire(bytes.byteLength)
+      if (!releaseMemory) return
+      try {
+        await putMedia(metadata.id, new Blob([bytes as BlobPart], {type: metadata.mime}), metadata.name ?? undefined)
+        if (!this.isCurrentConnection(generation) || peerId !== this.peerId || !sessionGuard.isCurrent(peerId, generation, token)) return
+        if (!mediaGuard.complete(metadata.id)) return
+        this.transfers.delete(metadata.id)
+        this.requested.delete(metadata.id)
+        this.bump()
+      } finally {
+        releaseMemory()
+      }
     }
     this.act.need.onMessage = async (ids, {peerId}) => {
       if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId || !sessionGuard.authorize(peerId, generation, 'need') || !protocol.isOnline(peerId, generation)) return
@@ -468,24 +476,30 @@ export class Space {
     if (!peerId || !isMediaId(id) || !this.canSendToPeer(peerId, generation) || !sessionIsCurrent()) return
     const rec = await getMedia(id)
     if (!rec || !this.canSendToPeer(peerId, generation) || !sessionIsCurrent()) return
-    const buf = new Uint8Array(await rec.blob.arrayBuffer())
-    if (!this.canSendToPeer(peerId, generation) || !sessionIsCurrent()) return
-    const metadata = {id, mime: rec.mime, name: rec.name ?? null}
-    if (buf.byteLength > MAX_MEDIA_BYTES || !isP2POutboundPayload('media', metadata) || !this.canSendToPeer(peerId, generation)) return
-    await this.act.media
-      .send(buf, {
-        target: peerId,
-        metadata,
-        onProgress: p => {
-          if (!this.isCurrentConnection(generation) || peerId !== this.peerId || !sessionIsCurrent()) return
-          this.transfers.set(id, p)
-          if (p >= 1) this.transfers.delete(id)
-          this.bump()
-        }
-      })
-      .catch(() => {
-        if (this.isCurrentConnection(generation) && peerId === this.peerId && sessionIsCurrent()) this.transfers.delete(id)
-      })
+    const releaseMemory = mediaMemory.acquire(rec.blob.size)
+    if (!releaseMemory) return
+    try {
+      const buf = new Uint8Array(await rec.blob.arrayBuffer())
+      if (!this.canSendToPeer(peerId, generation) || !sessionIsCurrent()) return
+      const metadata = {id, mime: rec.mime, name: rec.name ?? null}
+      if (buf.byteLength > MAX_MEDIA_BYTES || !isP2POutboundPayload('media', metadata) || !this.canSendToPeer(peerId, generation)) return
+      await this.act.media
+        .send(buf, {
+          target: peerId,
+          metadata,
+          onProgress: p => {
+            if (!this.isCurrentConnection(generation) || peerId !== this.peerId || !sessionIsCurrent()) return
+            this.transfers.set(id, p)
+            if (p >= 1) this.transfers.delete(id)
+            this.bump()
+          }
+        })
+        .catch(() => {
+          if (this.isCurrentConnection(generation) && peerId === this.peerId && sessionIsCurrent()) this.transfers.delete(id)
+        })
+    } finally {
+      releaseMemory()
+    }
   }
 
   /** Stores a blob locally and, if the peer is online, streams it to them. */
