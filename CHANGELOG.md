@@ -11,6 +11,7 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 - Apply the Google-hosted Maven Central mirror to Android plugin buildscript repositories as well as root project repositories, reducing CI failures caused by Maven Central HTTP 429 responses.
 
 ### Security
+- Enforce legal P2P peer protocol transitions from authentication through admission and online state; reject out-of-order, duplicate, stale-generation, and post-leave transitions before processing messages.
 - Bind incoming media transfer IDs to immutable MIME/name metadata, keep progress monotonic, reject delayed progress after completion, and fail closed when the bounded per-session transfer registry is full.
 - Bind each authorized P2P message channel to the admitted peer and connection generation; invalidate session tokens on peer departure and stop delayed media requests when their originating session changes.
 - Keep incoming call replay IDs for their full retention window; reject new invitations when the bounded replay cache is full instead of evicting live IDs, and reject clock rollback.
