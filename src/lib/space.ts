@@ -564,7 +564,6 @@ export class Space {
         await this.disconnect()
         await this.persistence.destroy()
         this.doc.destroy()
-        this.destroyed = true
       }
 
       if (deleteLocalData) await deleteSpaceDatabase(this.pair.id)
