@@ -7,6 +7,7 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 ## [Unreleased]
 
 ### Security
+- Rate-limit inbound P2P media progress callbacks independently before registering transfer metadata, preventing progress-only floods from exhausting the bounded media transfer registry.
 - Recheck the originating P2P session immediately before committing an inbound media write to IndexedDB; stale transfers waiting for database startup are discarded.
 - Reject duplicate in-flight media jobs per direction and cap concurrent inbound/outbound media operations before asynchronous storage or buffer work begins.
 - Bound concurrent inbound and outbound P2P media allocations to two active transfers and 256 MiB of reserved memory per Space instance; acquire reservations before Blob/ArrayBuffer allocation and release them on every completion or failure path.
