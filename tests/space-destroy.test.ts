@@ -3,6 +3,8 @@ import {afterEach, describe, expect, it, vi} from 'vitest'
 vi.mock('../src/lib/call', () => ({
   CallController: class {
     hangup = vi.fn()
+    destroy = vi.fn()
+    onPeerLeft = vi.fn()
     constructor() {}
   }
 }))
