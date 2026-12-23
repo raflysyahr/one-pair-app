@@ -49,6 +49,13 @@ describe('P2P protocol state machine', () => {
     expect(machine.isOnline('peer-a', 5)).toBe(false)
     expect(machine.currentPhase()).toBe('idle')
   })
+  it('clears an in-flight authentication when that peer leaves', () => {
+    const machine = new P2PProtocolStateMachine()
+    machine.begin('peer-a', 6)
+    machine.leave('peer-a', 6)
+    expect(machine.currentPhase()).toBe('idle')
+    expect(machine.begin('peer-b', 6)).toBe(true)
+  })
   it('does not revive a session after leave', () => {
     const machine = new P2PProtocolStateMachine()
     machine.begin('peer-a', 7)
