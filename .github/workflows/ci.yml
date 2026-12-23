@@ -46,6 +46,8 @@ jobs:
         run: npx vitest run tests/call-media-lifecycle.test.ts --reporter=verbose
       - name: Stage 10 — peer admission and call signal authorization tests
         run: npx vitest run tests/peer-admission.test.ts tests/p2p-validation.test.ts --reporter=verbose
+      - name: Stage 10C — incoming call replay and rate-limit tests
+        run: npx vitest run tests/call-signal-guard.test.ts --reporter=verbose
       - name: Full regression test suite
         run: npx vitest run --reporter=dot
       - name: TypeScript typecheck
