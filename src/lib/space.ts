@@ -275,6 +275,7 @@ export class Space {
 
     this.act.media.onReceiveProgress = (p, {peerId, metadata}) => {
       if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId || !sessionGuard.authorize(peerId, generation, 'media') || !protocol.isOnline(peerId, generation)) return
+      if (!Number.isFinite(p) || p < 0 || p > 1 || !traffic.allow('media-progress')) return
       if (!isMediaMetadata(metadata) || !mediaGuard.observe(metadata)) return
       const progress = mediaGuard.updateProgress(metadata.id, p)
       if (progress === null) return
