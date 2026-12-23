@@ -86,7 +86,7 @@ const EMOJI = [
 export const pairingTranscriptHash = async (pubA: string, deviceA: string, pubB: string, deviceB: string) => {
   if (!deviceA || !deviceB || deviceA === deviceB) throw new Error('Invalid pairing identities')
   const transcript = [{device: deviceA, pub: pubA}, {device: deviceB, pub: pubB}]
-    .sort((a, b) => a.device.localeCompare(b.device))
+    .sort((a, b) => a.device < b.device ? -1 : a.device > b.device ? 1 : 0)
   return sha256Hex(JSON.stringify({protocol: 'onepair-pairing-v1', devices: transcript}))
 }
 
