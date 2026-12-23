@@ -476,7 +476,7 @@ export class Space {
     if (!peerId || !isMediaId(id) || !this.canSendToPeer(peerId, generation) || !sessionIsCurrent()) return
     const rec = await getMedia(id)
     if (!rec || !this.canSendToPeer(peerId, generation) || !sessionIsCurrent()) return
-    const releaseMemory = mediaMemory.acquire(rec.blob.size)
+    const releaseMemory = this.mediaMemory.acquire(rec.blob.size)
     if (!releaseMemory) return
     try {
       const buf = new Uint8Array(await rec.blob.arrayBuffer())
