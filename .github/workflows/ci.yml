@@ -48,6 +48,8 @@ jobs:
         run: npx vitest run tests/p2p-validation.test.ts --reporter=verbose
       - name: Stage 11L — P2P rate-limit clock rollback and budget integrity tests
         run: npx vitest run tests/p2p-validation.test.ts --reporter=verbose
+      - name: Stage 11M — P2P media memory budget tests
+        run: npx vitest run tests/p2p-media-memory-budget.test.ts --reporter=verbose
       - name: Stage 1 — local data deletion and recovery tests
         run: npx vitest run tests/space-destroy.test.ts tests/unpair-space.test.ts --reporter=verbose
       - name: Stage 2 — P2P payload and location validation tests
