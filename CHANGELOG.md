@@ -11,6 +11,7 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 - Apply the Google-hosted Maven Central mirror to Android plugin buildscript repositories as well as root project repositories, reducing CI failures caused by Maven Central HTTP 429 responses.
 
 ### Security
+- Keep incoming call replay IDs for their full retention window; reject new invitations when the bounded replay cache is full instead of evicting live IDs, and reject clock rollback.
 - Add capped exponential reconnect throttling and clean up delayed media retry timers when P2P sessions disconnect.
 - Serialize connect/disconnect/reconnect operations, invalidate callbacks from stale P2P connection generations, and cancel delayed media/synchronization work after a session changes.
 - Validate inbound Yjs updates in an isolated document before applying them; cap decoded struct and delete-range complexity, validate state vectors, and bound generated sync responses.
