@@ -112,7 +112,7 @@ describe('location payload validation', () => {
     expect(isLocationPayload({...valid, sharing: 'yes'})).toBe(false)
     expect(isLocationPayload({...valid, label: 'x'.repeat(81)})).toBe(false)
     expect(isLocationPayload({...valid, unexpected: true})).toBe(false)
-    expect(isLocationPayload({...valid, label: 'bad\\nlabel'})).toBe(false)
+    expect(isLocationPayload({...valid, label: 'bad\nlabel'})).toBe(false)
     expect(isLocationPayload(null)).toBe(false)
   })
 })
