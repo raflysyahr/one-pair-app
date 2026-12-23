@@ -93,7 +93,7 @@ export const open = async (keyBytes: Uint8Array, sealedB64: string) => {
   const pt = await subtle.decrypt(
     {name: 'AES-GCM', iv: buf.subarray(0, AES_GCM_IV_BYTES) as BufferSource, tagLength: 128},
     await aesKey(keyBytes),
-    buf.subarray(AES_GCM_IV_BYTES)
+    buf.subarray(AES_GCM_IV_BYTES) as BufferSource
   )
   return new Uint8Array(pt)
 }
