@@ -75,32 +75,50 @@ export class VoiceRecorder {
   private chunks: Blob[] = []
   private stream: MediaStream | null = null
   startedAt = 0
+  private generation = 0
 
-  async start() {
-    this.stream = await withSystemUi(() => navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}}))
+  async start(): Promise<boolean> {
+    if (this.rec || this.stream) return false
+    const generation = ++this.generation
+    const stream = await withSystemUi(() => navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}}))
+    if (generation !== this.generation) {
+      stream.getTracks().forEach(t => t.stop())
+      return false
+    }
+    this.stream = stream
     const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(m => MediaRecorder.isTypeSupported(m)) ?? ''
     this.rec = new MediaRecorder(this.stream, mime ? {mimeType: mime, audioBitsPerSecond: 32000} : undefined)
     this.chunks = []
     this.rec.ondataavailable = e => e.data.size && this.chunks.push(e.data)
     this.rec.start(250)
     this.startedAt = Date.now()
+    return true
   }
 
   stop(): Promise<{blob: Blob; dur: number} | null> {
     return new Promise(resolve => {
       if (!this.rec) return resolve(null)
+      const recorder = this.rec
+      const stream = this.stream
       const dur = (Date.now() - this.startedAt) / 1000
-      this.rec.onstop = () => {
-        this.stream?.getTracks().forEach(t => t.stop())
-        resolve(dur < 0.6 ? null : {blob: new Blob(this.chunks, {type: this.rec!.mimeType}), dur})
+      recorder.onstop = () => {
+        stream?.getTracks().forEach(t => t.stop())
+        if (this.rec === recorder) this.rec = null
+        if (this.stream === stream) this.stream = null
+        resolve(dur < 0.6 ? null : {blob: new Blob(this.chunks, {type: recorder.mimeType}), dur})
       }
-      this.rec.stop()
+      if (recorder.state === 'inactive') recorder.onstop(new Event('stop'))
+      else recorder.stop()
     })
   }
 
   cancel() {
-    this.rec?.stop()
-    this.stream?.getTracks().forEach(t => t.stop())
+    this.generation++
+    const recorder = this.rec
     this.rec = null
+    recorder?.stop()
+    this.stream?.getTracks().forEach(t => t.stop())
+    this.stream = null
+    this.chunks = []
   }
 }
