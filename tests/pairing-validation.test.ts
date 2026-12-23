@@ -17,6 +17,7 @@ describe('pairing message validation', () => {
     expect(isPairingHello({...valid, emoji: ''})).toBe(false)
     expect(isPairingHello({...valid, pub: 'not-base64'})).toBe(false)
     expect(isPairingHello({...valid, pub: btoa('short')})).toBe(false)
+    expect(isPairingHello({...valid, unexpected: true})).toBe(false)
     expect(isPairingHello(null)).toBe(false)
   })
 
