@@ -6,6 +6,8 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 
 ## [Unreleased]
 
+### Security
+- Enforce strict allowlisted fields for P2P handshake, media metadata, presence, and location payloads; reject duplicate media requests and malformed object shapes before protocol processing.
 ### Fixed
 - Avoid TypeScript stale-phase narrowing errors after asynchronous pairing fingerprint calculations.
 - Apply the Google-hosted Maven Central mirror to Android plugin buildscript repositories as well as root project repositories, reducing CI failures caused by Maven Central HTTP 429 responses.
