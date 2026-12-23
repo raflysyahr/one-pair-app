@@ -286,7 +286,18 @@ export class CallController {
   }
 
   onPeerLeft() {
+    // Also invalidate permission prompts that are still pending before a call UI exists.
+    this.mediaGeneration++
+    this.flipGeneration++
     if (this.state.phase !== 'idle') this.finish()
+  }
+
+  destroy() {
+    if (this.state.phase !== 'idle') this.hangup()
+    else {
+      this.mediaGeneration++
+      this.flipGeneration++
+    }
   }
 
   private finish() {
