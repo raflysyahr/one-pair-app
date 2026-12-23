@@ -74,15 +74,48 @@ export const validateBackupPayload = (value: unknown): ValidatedBackupPayload | 
   }
 }
 
-/** Parse a Yjs update in isolation so malformed updates cannot touch the live document. */
-export const isValidYjsUpdate = (update: Uint8Array) => {
+export const MAX_YJS_STRUCTS = 100_000
+export const MAX_YJS_DELETE_RANGES = 100_000
+export const MAX_YJS_STATE_VECTOR_CLIENTS = 4_096
+
+/**
+ * Decode and apply an update to an isolated document before it can reach live
+ * state. Structural limits cap the number of operations represented by a
+ * small-but-pathological update, not just its byte length.
+ */
+export const isValidYjsUpdate = (update: Uint8Array, maxBytes = MAX_BACKUP_DOCUMENT_BYTES): boolean => {
+  if (!(update instanceof Uint8Array) || update.byteLength === 0 || update.byteLength > maxBytes) return false
   const doc = new Y.Doc()
   try {
+    const decoded = Y.decodeUpdate(update)
+    if (decoded.structs.length > MAX_YJS_STRUCTS) return false
+
+    let deleteRanges = 0
+    for (const ranges of decoded.ds.clients.values()) {
+      deleteRanges += ranges.length
+      if (deleteRanges > MAX_YJS_DELETE_RANGES) return false
+    }
+
     Y.applyUpdate(doc, update)
     return true
   } catch {
     return false
   } finally {
     doc.destroy()
+  }
+}
+
+/** Reject malformed or excessively fragmented state vectors before responding with document data. */
+export const isValidYjsStateVector = (stateVector: Uint8Array): boolean => {
+  if (!(stateVector instanceof Uint8Array) || stateVector.byteLength === 0 || stateVector.byteLength > 1024 * 1024) return false
+  try {
+    const decoded = Y.decodeStateVector(stateVector)
+    if (decoded.size > MAX_YJS_STATE_VECTOR_CLIENTS) return false
+    for (const clock of decoded.values()) {
+      if (!Number.isSafeInteger(clock) || clock < 0) return false
+    }
+    return true
+  } catch {
+    return false
   }
 }
