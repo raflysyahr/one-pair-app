@@ -28,6 +28,7 @@ export type PairingHello = {
 export const isPairingHello = (value: unknown): value is PairingHello => {
   if (!isRecord(value)) return false
   return (
+    Object.keys(value).length === 4 && Object.keys(value).every(k => ['device', 'name', 'emoji', 'pub'].includes(k)) &&
     typeof value.device === 'string' &&
     /^[0-9a-z]{16}$/.test(value.device) &&
     typeof value.name === 'string' &&
@@ -47,6 +48,9 @@ export type PairingPayload = {
 
 export const isPairingPayload = (value: unknown): value is PairingPayload => {
   if (!isRecord(value)) return false
+  if (Object.keys(value).length !== 5 || !Object.keys(value).every(k => ['secret', 'mode', 'since', 'hostDevice', 'guestDevice'].includes(k))) return false
+  if (typeof value.hostDevice !== 'string' || !/^[0-9a-z]{16}$/.test(value.hostDevice)) return false
+  if (typeof value.guestDevice !== 'string' || !/^[0-9a-z]{16}$/.test(value.guestDevice) || value.hostDevice === value.guestDevice) return false
   if (typeof value.secret !== 'string') return false
   const secret = decodeBase64(value.secret)
   if (!secret || secret.length !== 32) return false
@@ -60,7 +64,7 @@ export const isPairingPayload = (value: unknown): value is PairingPayload => {
 
 /** Bound the encrypted welcome envelope before attempting base64 decoding/decryption. */
 export const isSealedWelcome = (value: unknown): value is {sealed: string} => {
-  if (!isRecord(value) || typeof value.sealed !== 'string') return false
+  if (!isRecord(value) || Object.keys(value).length !== 1 || typeof value.sealed !== 'string') return false
   if (value.sealed.length < 40 || value.sealed.length > 4096) return false
   const bytes = decodeBase64(value.sealed)
   return !!bytes && bytes.length >= 28 && bytes.length <= 3072
