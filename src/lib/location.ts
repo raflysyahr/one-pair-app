@@ -3,6 +3,7 @@ import type {Space} from './space'
 import {createStore} from './store'
 import {haversineKm} from './util'
 import {isLocationFix, isLocationPayload} from './p2p-validation'
+import {AsyncResourceRegistry} from './async-resource'
 
 type Fix = {lat: number; lng: number; acc: number}
 
@@ -30,14 +31,15 @@ const getPositionRaw = async (): Promise<Fix> => {
 // Live sharing (while the app is open). Writes are throttled by distance and time to keep the doc small.
 export const liveShare = createStore({active: {} as Record<string, boolean>}, 'onepair.liveShare')
 
-const watchers = new Map<string, () => void>()
+const watchers = new AsyncResourceRegistry()
 
 export const startLiveShare = async (space: Space) => {
-  stopWatch(space.pair.id)
+  const generation = watchers.begin(space.pair.id)
   liveShare.set(s => ({active: {...s.active, [space.pair.id]: true}}))
   let lastWrite = 0
   let lastFix: Fix | null = null
   const write = (f: Fix) => {
+    if (!watchers.isCurrent(space.pair.id, generation)) return
     const moved = lastFix ? haversineKm(lastFix, f) * 1000 : Infinity
     if (moved < 40 && Date.now() - lastWrite < 120_000) return
     const payload = {...f, ts: Date.now(), sharing: true}
@@ -51,21 +53,18 @@ export const startLiveShare = async (space: Space) => {
     const id = await Geolocation.watchPosition({enableHighAccuracy: true}, p => {
       if (p) write({lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy})
     })
-    watchers.set(space.pair.id, () => Geolocation.clearWatch({id}))
+    watchers.register(space.pair.id, generation, () => { void Geolocation.clearWatch({id}).catch(() => {}) })
   } else {
     const id = navigator.geolocation.watchPosition(
       p => write({lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy}),
       () => {},
       {enableHighAccuracy: true}
     )
-    watchers.set(space.pair.id, () => navigator.geolocation.clearWatch(id))
+    watchers.register(space.pair.id, generation, () => navigator.geolocation.clearWatch(id))
   }
 }
 
-const stopWatch = (id: string) => {
-  watchers.get(id)?.()
-  watchers.delete(id)
-}
+const stopWatch = (id: string) => watchers.stop(id)
 
 export const stopLiveShare = (space: Space) => {
   stopWatch(space.pair.id)
