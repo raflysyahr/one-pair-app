@@ -7,6 +7,8 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 ## [Unreleased]
 
 ### Security
+- Bind the pairing ECDH key derivation and welcome payload to a canonical transcript containing both ephemeral public keys and device IDs; expand the visual short-authentication string to 48 bits.
+- Reject unexpected pairing message/payload fields, bind welcome messages to the expected host and guest identities, and prevent concurrent host acceptance or racing pairing requests.
 - Bind every P2P action and incoming media stream to the single peer admitted by the authenticated handshake; reject concurrent/extra peer connections and messages from non-active peer IDs.
 - Enforce exact call-signal schemas, including 12-character call IDs, mandatory video flags for ring messages, and rejection of unexpected fields.
 - Guard asynchronous GPS watcher creation with per-pair lifecycle generations; late permission/watch completions are immediately cleared and cannot publish stale live locations.
