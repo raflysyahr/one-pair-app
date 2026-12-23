@@ -82,8 +82,16 @@ const EMOJI = [
   '🧸', '🪁', '🛸', '🗿', '🍕', '🧁', '🍿', '☕', '🌊', '⛰️', '🏝️', '🎃', '🕯️', '🪐', '🧭', '🎯'
 ]
 
-export const fingerprintEmoji = async (pubA: string, pubB: string) => {
-  const [x, y] = [pubA, pubB].sort()
-  const h = await sha256(x + '|' + y)
-  return Array.from(h.subarray(0, 5), b => EMOJI[b & 63])
+/** Hash a canonical pairing transcript so key derivation and verification bind both device identities and ephemeral keys. */
+export const pairingTranscriptHash = async (pubA: string, deviceA: string, pubB: string, deviceB: string) => {
+  if (!deviceA || !deviceB || deviceA === deviceB) throw new Error('Invalid pairing identities')
+  const transcript = [{device: deviceA, pub: pubA}, {device: deviceB, pub: pubB}]
+    .sort((a, b) => a.device.localeCompare(b.device))
+  return sha256Hex(JSON.stringify({protocol: 'onepair-pairing-v1', devices: transcript}))
+}
+
+/** Eight emoji provide a 48-bit short authentication string bound to the full pairing transcript. */
+export const fingerprintEmoji = async (pubA: string, pubB: string, deviceA: string, deviceB: string) => {
+  const h = await sha256(await pairingTranscriptHash(pubA, deviceA, pubB, deviceB))
+  return Array.from(h.subarray(0, 8), b => EMOJI[b & 63])
 }
