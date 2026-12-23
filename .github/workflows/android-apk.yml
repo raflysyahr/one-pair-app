@@ -50,7 +50,7 @@ jobs:
 
       - name: Build debug APK
         working-directory: android
-        run: bash ./gradlew assembleDebug --no-daemon
+        run: bash ./gradlew -I repositories.init.gradle assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
