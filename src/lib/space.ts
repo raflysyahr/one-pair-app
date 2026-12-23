@@ -5,6 +5,7 @@ import {hkdf, hkdfHex, hmacHex, timingSafeEqual} from './crypto'
 import {identity, type PairRecord, type Profile} from './identity'
 import {iceServers} from './settings'
 import {getMedia, hasMedia, putMedia} from './idb'
+import {isValidYjsStateVector, isValidYjsUpdate} from './backup-validation'
 import {fromB64, todayKey, toHex, uid} from './util'
 import {CallController} from './call'
 import {PeerAdmission} from './peer-admission'
@@ -198,9 +199,11 @@ export class Space {
     this.act.sv.onMessage = (sv, {peerId}) => {
       if (!admission.isActive(peerId) || peerId !== this.peerId) return
       const vector = toBinary(sv, MAX_STATE_VECTOR_BYTES)
-      if (!vector || !traffic.allow('sv', vector.byteLength)) return
+      if (!vector || !traffic.allow('sv', vector.byteLength) || !isValidYjsStateVector(vector)) return
       try {
-        this.act.up.send(Y.encodeStateAsUpdate(this.doc, vector), {target: peerId})
+        const response = Y.encodeStateAsUpdate(this.doc, vector)
+        // Do not let a valid but very old state vector trigger an unbounded response.
+        if (response.byteLength <= MAX_UPDATE_BYTES) this.act.up.send(response, {target: peerId})
       } catch {
         // Ignore malformed state vectors from the remote peer.
       }
@@ -208,7 +211,7 @@ export class Space {
     this.act.up.onMessage = (up, {peerId}) => {
       if (!admission.isActive(peerId) || peerId !== this.peerId) return
       const update = toBinary(up, MAX_UPDATE_BYTES)
-      if (!update || !traffic.allow('up', update.byteLength)) return
+      if (!update || !traffic.allow('up', update.byteLength) || !isValidYjsUpdate(update, MAX_UPDATE_BYTES)) return
       try {
         Y.applyUpdate(this.doc, update, 'remote')
       } catch {
