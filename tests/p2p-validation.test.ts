@@ -14,8 +14,31 @@ import {
   MAX_UPDATE_BYTES,
   toBinary,
   P2P_RATE_LIMITS,
-  P2PRateGuard
+  P2PRateGuard,
+  isP2POutboundPayload
 } from '../src/lib/p2p-validation'
+
+describe('P2P outbound payload validation', () => {
+  it('accepts valid payloads for every outbound channel', () => {
+    expect(isP2POutboundPayload('sv', new Uint8Array([1]))).toBe(true)
+    expect(isP2POutboundPayload('up', new Uint8Array([1]))).toBe(true)
+    expect(isP2POutboundPayload('media', {id: 'media123', mime: 'image/webp', name: null})).toBe(true)
+    expect(isP2POutboundPayload('need', ['media123'])).toBe(true)
+    expect(isP2POutboundPayload('typing', false)).toBe(true)
+    expect(isP2POutboundPayload('presence', {battery: 80, visible: true})).toBe(true)
+    expect(isP2POutboundPayload('call', {t: 'ring', id: 'call12345678', video: false})).toBe(true)
+  })
+
+  it('rejects malformed and cross-channel outbound payloads', () => {
+    expect(isP2POutboundPayload('sv', 'binary')).toBe(false)
+    expect(isP2POutboundPayload('up', new Uint8Array())).toBe(false)
+    expect(isP2POutboundPayload('media', {id: '../bad', mime: 'image/png'})).toBe(false)
+    expect(isP2POutboundPayload('need', ['same1', 'same1'])).toBe(false)
+    expect(isP2POutboundPayload('typing', 1)).toBe(false)
+    expect(isP2POutboundPayload('presence', {battery: Number.NaN})).toBe(false)
+    expect(isP2POutboundPayload('call', {t: 'ring', id: 'call12345678'})).toBe(false)
+  })
+})
 
 describe('P2P inbound payload validation', () => {
   it('accepts supported binary payloads within their byte limit', () => {
