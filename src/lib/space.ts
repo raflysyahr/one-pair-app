@@ -339,15 +339,19 @@ export class Space {
   // ---------- media ----------
 
   private async pushMedia(id: string) {
-    if (!this.peerId || !isMediaId(id)) return
+    const generation = this.connectionEpoch.current()
+    const peerId = this.peerId
+    if (!peerId || !isMediaId(id)) return
     const rec = await getMedia(id)
-    if (!rec) return
+    if (!rec || !this.isCurrentConnection(generation) || peerId !== this.peerId) return
     const buf = new Uint8Array(await rec.blob.arrayBuffer())
+    if (!this.isCurrentConnection(generation) || peerId !== this.peerId) return
     await this.act.media
       .send(buf, {
-        target: this.peerId,
+        target: peerId,
         metadata: {id, mime: rec.mime, name: rec.name ?? null},
         onProgress: p => {
+          if (!this.isCurrentConnection(generation) || peerId !== this.peerId) return
           this.transfers.set(id, p)
           if (p >= 1) this.transfers.delete(id)
           this.bump()
@@ -380,16 +384,19 @@ export class Space {
 
   private scheduleNeedCheck(delay = 1500) {
     clearTimeout(this.needTimer)
+    const generation = this.connectionEpoch.current()
     this.needTimer = setTimeout(async () => {
-      if (!this.peerId) return
+      if (!this.isCurrentConnection(generation) || !this.peerId) return
+      const peerId = this.peerId
       const missing: string[] = []
       for (const id of this.collectMediaIds()) {
         if (this.requested.has(id) || this.transfers.has(id)) continue
         if (!(await hasMedia(id))) missing.push(id)
+        if (!this.isCurrentConnection(generation) || peerId !== this.peerId) return
       }
-      if (missing.length) {
+      if (missing.length && this.isCurrentConnection(generation) && peerId === this.peerId) {
         missing.forEach(id => this.requested.add(id))
-        this.act.need.send(missing, {target: this.peerId}).catch(() => {})
+        this.act.need.send(missing, {target: peerId}).catch(() => {})
         // allow re-request later if the transfer never arrives
         setTimeout(() => missing.forEach(id => this.requested.delete(id)), 60_000)
       }
