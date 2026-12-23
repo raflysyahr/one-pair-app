@@ -44,6 +44,8 @@ export type PairingPayload = {
   secret: string
   mode: 'friends' | 'couple'
   since: string
+  hostDevice: string
+  guestDevice: string
 }
 
 export const isPairingPayload = (value: unknown): value is PairingPayload => {
