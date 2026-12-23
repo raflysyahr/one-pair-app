@@ -38,7 +38,7 @@ export const isMediaId = (value: unknown): value is string =>
   typeof value === 'string' && /^[a-z0-9]{1,64}$/.test(value)
 
 export const isMediaRequest = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.length <= 200 && value.every((id, index) => Object.prototype.hasOwnProperty.call(value, index) && isMediaId(id)) && new Set(value).size === value.length
+  Array.isArray(value) && value.length <= 200 && Array.from(value.keys()).every(index => Object.prototype.hasOwnProperty.call(value, index) && isMediaId(value[index])) && new Set(value).size === value.length
 
 export const isPresencePayload = (value: unknown): value is {
   status?: string; battery?: number; charging?: boolean; tz?: string; visible?: boolean
