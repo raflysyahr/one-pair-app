@@ -11,6 +11,7 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 - Apply the Google-hosted Maven Central mirror to Android plugin buildscript repositories as well as root project repositories, reducing CI failures caused by Maven Central HTTP 429 responses.
 
 ### Security
+- Add rendezvous, peer-response, and pairing-confirmation timeouts; invalidate stale asynchronous pairing work after peer departure or session closure, and detach room/action callbacks when leaving.
 - Bind the pairing ECDH key derivation and welcome payload to a canonical transcript containing both ephemeral public keys and device IDs; expand the visual short-authentication string to 48 bits.
 - Reject unexpected pairing message/payload fields, bind welcome messages to the expected host and guest identities, and prevent concurrent host acceptance or racing pairing requests.
 - Bind every P2P action and incoming media stream to the single peer admitted by the authenticated handshake; reject concurrent/extra peer connections and messages from non-active peer IDs.
