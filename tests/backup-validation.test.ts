@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vitest'
 import {
   decodeBackupBase64,
+  isValidYjsStateVector,
   isValidYjsUpdate,
   MAX_BACKUP_DOCUMENT_BYTES,
   MAX_BACKUP_FILE_BYTES,
@@ -81,15 +82,29 @@ describe('backup format validation', () => {
     expect(validateBackupPayload(badAvatar)).toBeNull()
   })
 
-  it('validates Yjs updates in an isolated document and exposes conservative limits', async () => {
+  it('validates Yjs updates in isolation and rejects malformed, empty, or oversized updates', async () => {
     const Y = await import('yjs')
     const source = new Y.Doc()
     source.getText('content').insert(0, 'restorable')
     const update = Y.encodeStateAsUpdate(source)
     expect(isValidYjsUpdate(update)).toBe(true)
     expect(isValidYjsUpdate(new Uint8Array([1, 2, 3]))).toBe(false)
+    expect(isValidYjsUpdate(new Uint8Array())).toBe(false)
+    expect(isValidYjsUpdate(update, update.byteLength - 1)).toBe(false)
     source.destroy()
     expect(MAX_BACKUP_FILE_BYTES).toBe(64 * 1024 * 1024)
     expect(MAX_BACKUP_DOCUMENT_BYTES).toBe(48 * 1024 * 1024)
+  })
+
+  it('validates state vectors and rejects malformed or oversized vectors', async () => {
+    const Y = await import('yjs')
+    const doc = new Y.Doc()
+    doc.getText('content').insert(0, 'state')
+    const vector = Y.encodeStateVector(doc)
+    expect(isValidYjsStateVector(vector)).toBe(true)
+    expect(isValidYjsStateVector(new Uint8Array([1, 2, 3]))).toBe(false)
+    expect(isValidYjsStateVector(new Uint8Array())).toBe(false)
+    expect(isValidYjsStateVector(new Uint8Array(1024 * 1024 + 1))).toBe(false)
+    doc.destroy()
   })
 })
