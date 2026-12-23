@@ -102,7 +102,7 @@ describe('backup format validation', () => {
     doc.getText('content').insert(0, 'state')
     const vector = Y.encodeStateVector(doc)
     expect(isValidYjsStateVector(vector)).toBe(true)
-    expect(isValidYjsStateVector(new Uint8Array([1, 2, 3]))).toBe(false)
+    expect(isValidYjsStateVector(new Uint8Array([0, 1]))).toBe(false)
     expect(isValidYjsStateVector(new Uint8Array())).toBe(false)
     expect(isValidYjsStateVector(new Uint8Array(1024 * 1024 + 1))).toBe(false)
     doc.destroy()
