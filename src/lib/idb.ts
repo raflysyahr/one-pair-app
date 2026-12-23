@@ -49,16 +49,39 @@ const isValidMediaRecord = (value: unknown): value is MediaRecord => {
     (rec.name === undefined || (typeof rec.name === 'string' && rec.name.length <= 255 && !/[\u0000-\u001f\u007f]/.test(rec.name)))
 }
 
-export const putMedia = async (id: string, blob: Blob, name?: string) => {
+export const putMedia = async (id: string, blob: Blob, name?: string, shouldStore: () => boolean = () => true) => {
   if (!isMediaId(id) || !(blob instanceof Blob) || blob.size <= 0 || blob.size > MAX_MEDIA_BYTES ||
-      (name !== undefined && (name.length > 255 || /[\u0000-\u001f\u007f]/.test(name)))) {
+      (name !== undefined && (name.length > 255 || /[\u0000-\u001f\u007f]/.test(name))) || typeof shouldStore !== 'function') {
     throw new Error('Invalid media data or metadata')
   }
   const mime = blob.type || 'application/octet-stream'
   if (mime.length > 128 || !/^[\w.+-]+\/[\w.+-]+(?:;[\w=.+-]+)*$/.test(mime)) throw new Error('Invalid media MIME type')
   const storedBlob = blob.type ? blob : blob.slice(0, blob.size, mime)
-  await idbPut('media', id, {blob: storedBlob, mime, name} satisfies MediaRecord)
+
+  // IndexedDB may still be opening after the peer has disconnected. Recheck the
+  // originating session immediately before creating the write transaction.
+  const database = await db()
+  let allowed = false
+  try {
+    allowed = shouldStore()
+  } catch {
+    allowed = false
+  }
+  if (!allowed) return false
+
+  await new Promise<void>((resolve, reject) => {
+    const transaction = database.transaction('media', 'readwrite')
+    const request = transaction.objectStore('media').put(
+      {blob: storedBlob, mime, name} satisfies MediaRecord,
+      id
+    )
+    request.onerror = () => reject(request.error ?? new Error('Could not store media'))
+    transaction.oncomplete = () => resolve()
+    transaction.onerror = () => reject(transaction.error ?? new Error('Could not store media'))
+    transaction.onabort = () => reject(transaction.error ?? new Error('Media storage transaction aborted'))
+  })
   stored.forEach(f => f(id))
+  return true
 }
 
 export const getMedia = async (id: string) => {
