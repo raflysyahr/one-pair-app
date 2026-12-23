@@ -1,5 +1,6 @@
 import type {Space} from './space'
 import {identity} from './identity'
+import {CallSignalGuard} from './call-signal-guard'
 import {nativeBridge} from './native'
 import {notifyNow, pingPartner} from './notify'
 import {isAppHidden, onAppVisibility, withSystemUi} from './platform'
@@ -45,6 +46,7 @@ export class CallController {
   private space: Space
   private ringTimeout?: ReturnType<typeof setTimeout>
   private pendingRemote: MediaStream | null = null
+  private readonly incomingRingGuard = new CallSignalGuard()
   private mediaGeneration = 0
   private flipGeneration = 0
   private removeVisibilityListener: () => void
@@ -248,6 +250,10 @@ export class CallController {
     const {t, id} = msg as {t: string; id: string}
     switch (t) {
       case 'ring':
+        if (!this.incomingRingGuard.acceptIncomingRing(id)) {
+          this.space.sendCallSignal({t: 'busy', id})
+          return
+        }
         if (this.state.phase !== 'idle') {
           this.space.sendCallSignal({t: 'busy', id})
           return
