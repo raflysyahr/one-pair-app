@@ -87,7 +87,7 @@ export const isLocationPayload = (value: unknown): value is {
   return (
     typeof loc.ts === 'number' && Number.isFinite(loc.ts) && loc.ts > 0 && loc.ts <= Date.now() + 5 * 60_000 &&
     typeof loc.sharing === 'boolean' &&
-    (loc.label === undefined || (typeof loc.label === 'string' && loc.label.length <= 80 && !/[\\u0000-\\u001f\\u007f]/.test(loc.label)))
+    (loc.label === undefined || (typeof loc.label === 'string' && loc.label.length <= 80 && !/[\u0000-\u001f\u007f]/.test(loc.label)))
   )
 }
 
