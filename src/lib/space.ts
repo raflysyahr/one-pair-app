@@ -221,7 +221,7 @@ export class Space {
             if (!isPeerHandshakeProof(proof) || !timingSafeEqual(proof.mac, expected)) throw new Error('bad proof')
             if (!this.isCurrentConnection(generation) || !admission.complete(pid) || !protocol.admit(pid, generation)) throw new Error('peer admission expired')
           } catch (error) {
-            admission.fail(pid)
+            admission.leave(pid)
             protocol.fail(pid, generation)
             throw error
           }
