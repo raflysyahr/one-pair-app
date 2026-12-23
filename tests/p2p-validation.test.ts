@@ -161,6 +161,21 @@ describe('peer admission handshake validation', () => {
 })
 
 
+describe('P2P media progress rate budget', () => {
+  it('bounds progress callbacks independently from media payload transfers', () => {
+    const guard = new P2PRateGuard()
+    for (let i = 0; i < 120; i++) expect(guard.allow('media-progress')).toBe(true)
+    expect(guard.allow('media-progress')).toBe(false)
+    expect(guard.allow('media', 1)).toBe(true)
+  })
+
+  it('rejects invalid progress-budget byte and clock inputs', () => {
+    const guard = new P2PRateGuard()
+    expect(guard.allow('media-progress', 1)).toBe(false)
+    expect(guard.allow('media-progress', 0, Number.NaN)).toBe(false)
+  })
+})
+
 describe('P2P inbound traffic budgets',()=>{
   it('limits message counts per channel and resets after the window',()=>{
     const guard=new P2PRateGuard()
