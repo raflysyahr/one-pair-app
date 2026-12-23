@@ -39,7 +39,7 @@ export class P2PProtocolStateMachine {
   }
 
   leave(peerId: string, generation: number): void {
-    if (this.matches(peerId, generation) && (this.phase === 'admitted' || this.phase === 'online')) this.reset()
+    if (this.matches(peerId, generation) && this.phase !== 'idle') this.reset()
   }
 
   private matches(peerId: string, generation: number): boolean {
