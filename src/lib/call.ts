@@ -45,6 +45,8 @@ export class CallController {
   private space: Space
   private ringTimeout?: ReturnType<typeof setTimeout>
   private pendingRemote: MediaStream | null = null
+  private mediaGeneration = 0
+  private flipGeneration = 0
 
   constructor(space: Space) {
     this.space = space
@@ -98,7 +100,12 @@ export class CallController {
       return
     }
     try {
+      const generation = ++this.mediaGeneration
       const local = await withSystemUi(() => this.getMedia(video))
+      if (generation !== this.mediaGeneration || this.state.phase !== 'idle') {
+        local.getTracks().forEach(t => t.stop())
+        return
+      }
       const id = uid()
       this.set({...IDLE, phase: 'outgoing', id, video, outgoing: true, local})
       this.space.sendCallSignal({t: 'ring', id, video})
@@ -108,7 +115,7 @@ export class CallController {
         this.finish()
       }, RING_TIMEOUT)
     } catch (e) {
-      this.set({error: `Couldn't access ${video ? 'camera/microphone' : 'microphone'}: ${(e as Error).message}`})
+      if (this.state.phase === 'idle') this.set({error: `Couldn't access ${video ? 'camera/microphone' : 'microphone'}: ${(e as Error).message}`})
     }
   }
 
@@ -118,15 +125,22 @@ export class CallController {
     clearTimeout(this.ringTimeout)
     stopRing()
     nativeBridge?.cancelCall()
+    const callId = this.state.id
+    const generation = ++this.mediaGeneration
     try {
       const local = await withSystemUi(() => this.getMedia(this.state.video))
+      if (generation !== this.mediaGeneration || this.state.phase !== 'incoming' || this.state.id !== callId) {
+        local.getTracks().forEach(t => t.stop())
+        return
+      }
       this.set({local, phase: 'active', startedAt: Date.now()})
       this.setServiceForCall(true)
       this.space.sendCallSignal({t: 'accept', id: this.state.id})
       this.space.rtc()?.addStream(local)
       if (this.pendingRemote) this.set({remote: this.pendingRemote})
     } catch (e) {
-      this.space.sendCallSignal({t: 'decline', id: this.state.id})
+      if (generation !== this.mediaGeneration || this.state.phase !== 'incoming' || this.state.id !== callId) return
+      this.space.sendCallSignal({t: 'decline', id: callId})
       this.set({...IDLE, error: (e as Error).message})
     }
   }
@@ -166,6 +180,7 @@ export class CallController {
     const old = local?.getVideoTracks()[0]
     if (!local || !old || this.flipping) return
     this.flipping = true
+    const generation = ++this.flipGeneration
     const next = facing === 'user' ? 'environment' : 'user'
     const open = async (f: 'user' | 'environment') => {
       const constraints: MediaTrackConstraints[] = [{facingMode: {exact: f}}, {facingMode: f}]
@@ -188,6 +203,10 @@ export class CallController {
       old.stop()
       const track = (await open(next)) ?? (await open(facing))
       if (!track) throw new Error('No camera available')
+      if (generation !== this.flipGeneration || this.state.phase !== 'active' || this.state.local !== local) {
+        track.stop()
+        return
+      }
       track.enabled = !this.state.camOff
       await Promise.all(this.space.rtc()?.replaceTrack(old, track) ?? [])
       local.removeTrack(old)
@@ -195,7 +214,7 @@ export class CallController {
       const actual = track.getSettings().facingMode
       this.set({facing: actual === 'environment' || actual === 'user' ? actual : next, local: new MediaStream(local.getTracks())})
     } catch (e) {
-      this.set({error: `Couldn't switch camera: ${(e as Error).message}`})
+      if (generation === this.flipGeneration && this.state.phase === 'active') this.set({error: `Couldn't switch camera: ${(e as Error).message}`})
     } finally {
       this.flipping = false
     }
@@ -204,10 +223,16 @@ export class CallController {
   /** Upgrade an audio call to video mid-call. */
   async enableVideo() {
     const {local} = this.state
-    if (!local || local.getVideoTracks().length) return
+    if (!local || local.getVideoTracks().length || this.state.phase !== 'active') return
+    const generation = ++this.mediaGeneration
     try {
       const cam = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'user'}})
       const track = cam.getVideoTracks()[0]
+      if (!track) { cam.getTracks().forEach(t => t.stop()); return }
+      if (generation !== this.mediaGeneration || this.state.phase !== 'active' || this.state.local !== local) {
+        cam.getTracks().forEach(t => t.stop())
+        return
+      }
       local.addTrack(track)
       this.space.rtc()?.addTrack(track, local)
       this.set({video: true, camOff: false, local: new MediaStream(local.getTracks())})
@@ -265,6 +290,9 @@ export class CallController {
   }
 
   private finish() {
+    this.mediaGeneration++
+    this.flipGeneration++
+    this.flipping = false
     clearTimeout(this.ringTimeout)
     stopRing()
     nativeBridge?.cancelCall()
