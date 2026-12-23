@@ -38,7 +38,7 @@ export const isMediaId = (value: unknown): value is string =>
   typeof value === 'string' && /^[a-z0-9]{1,64}$/.test(value)
 
 export const isMediaRequest = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.length <= 200 && value.every(isMediaId) && new Set(value).size === value.length
+  Array.isArray(value) && value.length <= 200 && value.every((id, index) => Object.prototype.hasOwnProperty.call(value, index) && isMediaId(id)) && new Set(value).size === value.length
 
 export const isPresencePayload = (value: unknown): value is {
   status?: string; battery?: number; charging?: boolean; tz?: string; visible?: boolean
@@ -55,8 +55,8 @@ export const isPresencePayload = (value: unknown): value is {
 }
 
 export const isCallSignalPayload = (value: unknown): value is Record<string, string | boolean | number> => {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
-  const msg = value as Record<string, unknown>
+  if (!isRecord(value)) return false
+  const msg = value
   if (typeof msg.t !== 'string' || typeof msg.id !== 'string' || !/^[0-9a-z]{12}$/.test(msg.id)) return false
   const keys = Object.keys(msg)
   if (msg.t === 'ring') {
@@ -87,7 +87,7 @@ export const isLocationPayload = (value: unknown): value is {
   return (
     typeof loc.ts === 'number' && Number.isFinite(loc.ts) && loc.ts > 0 && loc.ts <= Date.now() + 5 * 60_000 &&
     typeof loc.sharing === 'boolean' &&
-    (loc.label === undefined || (typeof loc.label === 'string' && loc.label.length <= 80))
+    (loc.label === undefined || (typeof loc.label === 'string' && loc.label.length <= 80 && !/[\\u0000-\\u001f\\u007f]/.test(loc.label)))
   )
 }
 
