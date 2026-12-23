@@ -56,6 +56,10 @@ export class PairingSession {
     this.since = since
   }
 
+  private isPhase(phase: PairingPhase): boolean {
+    return this.view.phase === phase
+  }
+
   private set(v: Partial<PairingView>) {
     this.view = {...this.view, ...v}
     this.onChange(this.view)
@@ -90,7 +94,7 @@ export class PairingSession {
         this.peerHello = h
         this.set({phase: 'confirm', peer: {name: h.name, emoji: h.emoji, device: h.device}})
         const emoji = await fingerprintEmoji(this.pub, h.pub, me.deviceId, h.device)
-        if (this.peerPid === peerId && this.view.phase === 'confirm') this.set({emoji})
+        if (this.peerPid === peerId && this.isPhase('confirm')) this.set({emoji})
       }
       welcome.onMessage = async (message, {peerId}) => {
         if (this.view.phase !== 'confirm' || this.processingWelcome || peerId !== this.peerPid || !isSealedWelcome(message)) return
@@ -123,7 +127,7 @@ export class PairingSession {
         key.send(myHello, {target: peerId})
         this.set({phase: 'request', peer: {name: h.name, emoji: h.emoji, device: h.device}})
         const emoji = await fingerprintEmoji(this.pub, h.pub, me.deviceId, h.device)
-        if (this.peerPid === peerId && this.view.phase === 'request') this.set({emoji})
+        if (this.peerPid === peerId && this.isPhase('request')) this.set({emoji})
       }
       room.onPeerLeave = pid => {
         if (pid === this.peerPid && this.view.phase === 'request') {
