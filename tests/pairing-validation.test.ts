@@ -21,15 +21,18 @@ describe('pairing message validation', () => {
   })
 
   it('accepts only valid encrypted pairing payload fields', () => {
-    expect(isPairingPayload({secret, mode: 'couple', since: '2024-02-29'})).toBe(true)
-    expect(isPairingPayload({secret, mode: 'friends', since: ''})).toBe(true)
+    expect(isPairingPayload({secret, mode: 'couple', since: '2024-02-29', hostDevice: '0123456789abcdef', guestDevice: 'fedcba9876543210'})).toBe(true)
+    expect(isPairingPayload({secret, mode: 'friends', since: '', hostDevice: '0123456789abcdef', guestDevice: 'fedcba9876543210'})).toBe(true)
   })
 
   it('rejects invalid secrets, modes, and impossible dates', () => {
-    expect(isPairingPayload({secret: btoa('short'), mode: 'friends', since: ''})).toBe(false)
-    expect(isPairingPayload({secret, mode: 'admin', since: ''})).toBe(false)
-    expect(isPairingPayload({secret, mode: 'friends', since: '2023-02-29'})).toBe(false)
-    expect(isPairingPayload({secret, mode: 'friends', since: 123})).toBe(false)
+    const ids = {hostDevice: '0123456789abcdef', guestDevice: 'fedcba9876543210'}
+    expect(isPairingPayload({secret: btoa('short'), mode: 'friends', since: '', ...ids})).toBe(false)
+    expect(isPairingPayload({secret, mode: 'admin', since: '', ...ids})).toBe(false)
+    expect(isPairingPayload({secret, mode: 'friends', since: '2023-02-29', ...ids})).toBe(false)
+    expect(isPairingPayload({secret, mode: 'friends', since: 123, ...ids})).toBe(false)
+    expect(isPairingPayload({secret, mode: 'friends', since: '', hostDevice: ids.hostDevice, guestDevice: ids.hostDevice})).toBe(false)
+    expect(isPairingPayload({secret, mode: 'friends', since: '', ...ids, unexpected: true})).toBe(false)
     expect(isPairingPayload(null)).toBe(false)
   })
 
