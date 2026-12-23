@@ -183,6 +183,23 @@ describe('P2P inbound traffic budgets',()=>{
     expect(guard.allow('presence',-1,3000)).toBe(false)
     expect(guard.allow('presence',1.5,3000)).toBe(false)
   })
+  it('fails closed when the clock moves backwards without resetting the budget',()=>{
+    const guard=new P2PRateGuard()
+    for(let i=0;i<P2P_RATE_LIMITS.typing.maxMessages;i++) expect(guard.allow('typing',1,10_000)).toBe(true)
+    expect(guard.allow('typing',1,10_000)).toBe(false)
+    expect(guard.allow('typing',1,9_000)).toBe(false)
+    expect(guard.allow('typing',1,10_001)).toBe(false)
+    expect(guard.allow('typing',1,20_000)).toBe(true)
+  })
+  it('rejects invalid clock values without consuming or resetting a budget',()=>{
+    const guard=new P2PRateGuard()
+    expect(guard.allow('typing',1,-1)).toBe(false)
+    expect(guard.allow('typing',1,1.5)).toBe(false)
+    expect(guard.allow('typing',1,Number.NaN)).toBe(false)
+    expect(guard.allow('typing',1,Number.POSITIVE_INFINITY)).toBe(false)
+    for(let i=0;i<P2P_RATE_LIMITS.typing.maxMessages;i++) expect(guard.allow('typing',1,1_000)).toBe(true)
+    expect(guard.allow('typing',1,1_000)).toBe(false)
+  })
   it('starts with a fresh budget for a new connection',()=>{
     const oldGuard=new P2PRateGuard()
     for(let i=0;i<P2P_RATE_LIMITS.call.maxMessages;i++) oldGuard.allow('call',1,4000)
