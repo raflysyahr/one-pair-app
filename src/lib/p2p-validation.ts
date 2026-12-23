@@ -108,6 +108,20 @@ export const isPeerHandshakeProof = (value: unknown): value is {mac: string} => 
 
 
 export type P2PChannel = 'sv' | 'up' | 'media' | 'need' | 'typing' | 'presence' | 'call'
+
+/** Validate data before it is handed to a P2P send action. */
+export const isP2POutboundPayload = (channel: P2PChannel, value: unknown): boolean => {
+  switch (channel) {
+    case 'sv': return toBinary(value, MAX_STATE_VECTOR_BYTES) !== null
+    case 'up': return toBinary(value, MAX_UPDATE_BYTES) !== null
+    case 'media': return isMediaMetadata(value)
+    case 'need': return isMediaRequest(value)
+    case 'typing': return typeof value === 'boolean'
+    case 'presence': return isPresencePayload(value)
+    case 'call': return isCallSignalPayload(value)
+    default: return false
+  }
+}
 type RateLimit = {windowMs:number; maxMessages:number; maxBytes:number}
 
 /** Per-connection inbound budgets; the connection itself is authenticated by the P2P handshake. */
