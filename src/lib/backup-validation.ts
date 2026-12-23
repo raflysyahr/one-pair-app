@@ -114,6 +114,21 @@ export const isValidYjsStateVector = (stateVector: Uint8Array): boolean => {
     for (const clock of decoded.values()) {
       if (!Number.isSafeInteger(clock) || clock < 0) return false
     }
+
+    // Yjs accepts some valid prefixes while ignoring trailing bytes. Require
+    // a canonical round-trip so hidden/trailing data and duplicate client IDs
+    // cannot pass validation.
+    const encoder = Y.createEncoder()
+    Y.writeVarUint(encoder, decoded.size)
+    for (const [client, clock] of [...decoded.entries()].sort(([a], [b]) => a - b)) {
+      Y.writeVarUint(encoder, client)
+      Y.writeVarUint(encoder, clock)
+    }
+    const canonical = Y.toUint8Array(encoder)
+    if (canonical.byteLength !== stateVector.byteLength) return false
+    for (let i = 0; i < canonical.byteLength; i++) {
+      if (canonical[i] !== stateVector[i]) return false
+    }
     return true
   } catch {
     return false
