@@ -12,6 +12,7 @@ import {ConnectionEpoch} from './connection-lifecycle'
 import {ReconnectBackoff} from './reconnect-backoff'
 import {PeerAdmission} from './peer-admission'
 import {P2PSessionGuard} from './session-authorization'
+import {MediaTransferGuard} from './media-transfer-guard'
 import {isCallSignalPayload, isPeerHandshakeHello, isPeerHandshakeProof, isMediaId, isMediaMetadata, isMediaRequest, isPresencePayload, MAX_MEDIA_BYTES, MAX_STATE_VECTOR_BYTES, MAX_UPDATE_BYTES, P2PRateGuard, toBinary} from './p2p-validation'
 import type {
   DailyEntry,
@@ -184,6 +185,7 @@ export class Space {
     const sessionGuard = new P2PSessionGuard()
     let sessionGuardToken: number | null = null
     const traffic = new P2PRateGuard()
+    const mediaGuard = new MediaTransferGuard()
 
     this.conn = 'searching'
     this.bump()
@@ -257,19 +259,22 @@ export class Space {
 
     this.act.media.onReceiveProgress = (p, {peerId, metadata}) => {
       if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId || !sessionGuard.authorize(peerId, generation, 'media')) return
-      if (!isMediaMetadata(metadata) || !Number.isFinite(p) || p < 0 || p > 1) return
-      this.transfers.set(metadata.id, p)
+      if (!isMediaMetadata(metadata) || !mediaGuard.observe(metadata)) return
+      const progress = mediaGuard.updateProgress(metadata.id, p)
+      if (progress === null) return
+      this.transfers.set(metadata.id, progress)
       this.bump()
     }
     this.act.media.onMessage = async (data, {peerId, metadata}) => {
       if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId || !sessionGuard.authorize(peerId, generation, 'media')) return
-      if (!isMediaMetadata(metadata)) return
+      if (!isMediaMetadata(metadata) || !mediaGuard.observe(metadata)) return
       const token = sessionGuardToken
       if (token === null) return
       const bytes = toBinary(data, MAX_MEDIA_BYTES)
       if (!bytes || !traffic.allow('media', bytes.byteLength)) return
       await putMedia(metadata.id, new Blob([bytes as BlobPart], {type: metadata.mime}), metadata.name ?? undefined)
       if (!this.isCurrentConnection(generation) || peerId !== this.peerId || !sessionGuard.isCurrent(peerId, generation, token)) return
+      if (!mediaGuard.complete(metadata.id)) return
       this.transfers.delete(metadata.id)
       this.requested.delete(metadata.id)
       this.bump()
