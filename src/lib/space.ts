@@ -339,7 +339,13 @@ export class Space {
       this.bump()
     }
     room.onPeerLeave = peerId => {
-      if (!this.isCurrentConnection(generation) || peerId !== this.peerId) return
+      if (!this.isCurrentConnection(generation)) return
+      if (peerId !== this.peerId) {
+        // A peer can disappear while its handshake is still pending, before peerId is published.
+        admission.leave(peerId)
+        protocol.leave(peerId, generation)
+        return
+      }
       admission.leave(peerId)
       protocol.leave(peerId, generation)
       sessionGuard.invalidate(generation)
