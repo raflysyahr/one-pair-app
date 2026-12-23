@@ -32,6 +32,7 @@ export class PairingSession {
   private peerHello: PairingHello | null = null
   private peerPid: string | null = null
   private accepting = false
+  private processingWelcome = false
   private onChange: (v: PairingView) => void
   private role: 'host' | 'guest'
   private code: string
@@ -92,7 +93,8 @@ export class PairingSession {
         if (this.peerPid === peerId && this.view.phase === 'confirm') this.set({emoji})
       }
       welcome.onMessage = async (message, {peerId}) => {
-        if (this.view.phase !== 'confirm' || peerId !== this.peerPid || !isSealedWelcome(message)) return
+        if (this.view.phase !== 'confirm' || this.processingWelcome || peerId !== this.peerPid || !isSealedWelcome(message)) return
+        this.processingWelcome = true
         try {
           if (!this.peerHello) throw new Error('No key exchange')
           const transcript = await pairingTranscriptHash(this.pub, me.deviceId, this.peerHello.pub, this.peerHello.device)
@@ -106,10 +108,12 @@ export class PairingSession {
           this.leave(1500)
         } catch (e) {
           this.set({phase: 'error', error: (e as Error).message})
+        } finally {
+          this.processingWelcome = false
         }
       }
       decline.onMessage = (_message, {peerId}) => {
-        if (peerId === this.peerPid) this.set({phase: 'declined'})
+        if (peerId === this.peerPid && !this.processingWelcome && this.view.phase === 'confirm') this.set({phase: 'declined'})
       }
     } else {
       hello.onMessage = async (h, {peerId}) => {
@@ -151,15 +155,15 @@ export class PairingSession {
       if (this.peerPid !== pid || this.view.phase !== 'request' || !this.room) return
       await this.act.welcome.send({sealed}, {target: pid})
       if (this.peerPid !== pid || !this.room) return
-    const pairId = await this.storePair(secret, h)
-    const space = getSpace(pairId)
-    await space?.ready
-    if (space && !space.meta.get('mode')) {
-      space.doc.transact(() => {
-        space.meta.set('mode', this.mode)
-        if (this.since) space.meta.set('since', this.since)
-      })
-    }
+      const pairId = await this.storePair(secret, h)
+      const space = getSpace(pairId)
+      await space?.ready
+      if (space && !space.meta.get('mode')) {
+        space.doc.transact(() => {
+          space.meta.set('mode', this.mode)
+          if (this.since) space.meta.set('since', this.since)
+        })
+      }
       this.set({phase: 'done', pairId})
       this.leave(3000)
     } finally {
