@@ -126,7 +126,10 @@ export class PairingSession {
       }
       key.onMessage = async (h, {peerId}) => {
         if (this.view.phase !== 'waiting' || peerId !== this.peerPid || !isPairingHello(h) || h.device === me.deviceId) return
-        this.lifecycle.clearTimer()
+        this.lifecycle.arm(60_000, () => {
+          this.set({phase: 'error', error: 'Pairing confirmation timed out. Try again.'})
+          this.leave()
+        })
         this.peerHello = h
         this.set({phase: 'confirm', peer: {name: h.name, emoji: h.emoji, device: h.device}})
         const emoji = await fingerprintEmoji(this.pub, h.pub, me.deviceId, h.device)
@@ -150,7 +153,10 @@ export class PairingSession {
           this.set({phase: 'done', pairId})
           this.leave(1500)
         } catch (e) {
-          if (this.lifecycle.isActive()) this.set({phase: 'error', error: (e as Error).message})
+          if (this.lifecycle.isActive()) {
+            this.set({phase: 'error', error: (e as Error).message})
+            this.leave()
+          }
         } finally {
           this.processingWelcome = false
         }
@@ -183,6 +189,7 @@ export class PairingSession {
           this.set({phase: 'waiting', peer: undefined, emoji: undefined})
         }
       }
+    }
     } catch (e) {
       if (this.lifecycle.isActive()) this.set({phase: 'error', error: (e as Error).message})
       this.leave()
