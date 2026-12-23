@@ -34,6 +34,8 @@ jobs:
         run: npx vitest run tests/backup-validation.test.ts --reporter=verbose
       - name: Stage 11D — P2P connection lifecycle tests
         run: npx vitest run tests/connection-lifecycle.test.ts --reporter=verbose
+      - name: Stage 11E — P2P reconnect backoff tests
+        run: npx vitest run tests/reconnect-backoff.test.ts --reporter=verbose
       - name: Stage 1 — local data deletion and recovery tests
         run: npx vitest run tests/space-destroy.test.ts tests/unpair-space.test.ts --reporter=verbose
       - name: Stage 2 — P2P payload and location validation tests
