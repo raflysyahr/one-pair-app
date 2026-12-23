@@ -8,7 +8,7 @@ import {getMedia, hasMedia, putMedia} from './idb'
 import {fromB64, todayKey, toHex, uid} from './util'
 import {CallController} from './call'
 import {PeerAdmission} from './peer-admission'
-import {isCallSignalPayload, isPeerHandshakeHello, isPeerHandshakeProof, isMediaId, isMediaMetadata, isMediaRequest, isPresencePayload, MAX_MEDIA_BYTES, MAX_STATE_VECTOR_BYTES, MAX_UPDATE_BYTES, toBinary} from './p2p-validation'
+import {isCallSignalPayload, isPeerHandshakeHello, isPeerHandshakeProof, isMediaId, isMediaMetadata, isMediaRequest, isPresencePayload, MAX_MEDIA_BYTES, MAX_STATE_VECTOR_BYTES, MAX_UPDATE_BYTES, P2PRateGuard, toBinary} from './p2p-validation'
 import type {
   DailyEntry,
   DailyPhoto,
@@ -150,6 +150,7 @@ export class Space {
     const me = this.me
     const peer = this.peer
     const admission = new PeerAdmission()
+    const traffic = new P2PRateGuard()
 
     this.conn = 'searching'
     this.bump()
@@ -197,7 +198,7 @@ export class Space {
     this.act.sv.onMessage = (sv, {peerId}) => {
       if (!admission.isActive(peerId) || peerId !== this.peerId) return
       const vector = toBinary(sv, MAX_STATE_VECTOR_BYTES)
-      if (!vector) return
+      if (!vector || !traffic.allow('sv', vector.byteLength)) return
       try {
         this.act.up.send(Y.encodeStateAsUpdate(this.doc, vector), {target: peerId})
       } catch {
@@ -207,7 +208,7 @@ export class Space {
     this.act.up.onMessage = (up, {peerId}) => {
       if (!admission.isActive(peerId) || peerId !== this.peerId) return
       const update = toBinary(up, MAX_UPDATE_BYTES)
-      if (!update) return
+      if (!update || !traffic.allow('up', update.byteLength)) return
       try {
         Y.applyUpdate(this.doc, update, 'remote')
       } catch {
@@ -225,7 +226,7 @@ export class Space {
       if (!admission.isActive(peerId) || peerId !== this.peerId) return
       if (!isMediaMetadata(metadata)) return
       const bytes = toBinary(data, MAX_MEDIA_BYTES)
-      if (!bytes) return
+      if (!bytes || !traffic.allow('media', bytes.byteLength)) return
       await putMedia(metadata.id, new Blob([bytes as BlobPart], {type: metadata.mime}), metadata.name ?? undefined)
       this.transfers.delete(metadata.id)
       this.requested.delete(metadata.id)
@@ -233,12 +234,12 @@ export class Space {
     }
     this.act.need.onMessage = async (ids, {peerId}) => {
       if (!admission.isActive(peerId) || peerId !== this.peerId) return
-      if (!isMediaRequest(ids)) return
+      if (!isMediaRequest(ids) || !traffic.allow('need', ids.length * 64)) return
       for (const id of ids) await this.pushMedia(id)
     }
     this.act.typing.onMessage = (t, {peerId}) => {
       if (!admission.isActive(peerId) || peerId !== this.peerId) return
-      if (typeof t !== 'boolean') return
+      if (typeof t !== 'boolean' || !traffic.allow('typing', 1)) return
       this.peerTyping = t
       clearTimeout(this.typingTimer)
       if (t) this.typingTimer = setTimeout(() => ((this.peerTyping = false), this.bump()), 6000)
@@ -246,13 +247,13 @@ export class Space {
     }
     this.act.presence.onMessage = (p, {peerId}) => {
       if (!admission.isActive(peerId) || peerId !== this.peerId) return
-      if (!isPresencePayload(p)) return
+      if (!isPresencePayload(p) || !traffic.allow('presence', 256)) return
       this.peerPresence = p
       this.bump()
     }
     this.act.call.onMessage = (msg, {peerId}) => {
       if (!admission.isActive(peerId) || peerId !== this.peerId) return
-      if (isCallSignalPayload(msg)) this.call.onSignal(msg)
+      if (isCallSignalPayload(msg) && traffic.allow('call', 256)) this.call.onSignal(msg)
     }
 
     room.onPeerJoin = peerId => {
