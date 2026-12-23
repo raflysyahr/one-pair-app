@@ -231,6 +231,7 @@ export class Space {
       const bytes = toBinary(data, MAX_MEDIA_BYTES)
       if (!bytes || !traffic.allow('media', bytes.byteLength)) return
       await putMedia(metadata.id, new Blob([bytes as BlobPart], {type: metadata.mime}), metadata.name ?? undefined)
+      if (!this.isCurrentConnection(generation) || peerId !== this.peerId) return
       this.transfers.delete(metadata.id)
       this.requested.delete(metadata.id)
       this.bump()
@@ -255,7 +256,7 @@ export class Space {
       this.bump()
     }
     this.act.call.onMessage = (msg, {peerId}) => {
-      if (!admission.isActive(peerId) || peerId !== this.peerId) return
+      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId) return
       if (isCallSignalPayload(msg) && traffic.allow('call', 256)) this.call.onSignal(msg)
     }
 
@@ -469,6 +470,8 @@ export class Space {
     if (this.destroyPromise) return this.destroyPromise
     this.destroyPromise = (async () => {
       if (!this.destroyed) {
+        this.destroyed = true
+        this.connectionEpoch.invalidate()
         this.call.destroy()
         clearTimeout(this.typingTimer)
         clearTimeout(this.needTimer)
