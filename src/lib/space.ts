@@ -8,6 +8,7 @@ import {getMedia, hasMedia, putMedia} from './idb'
 import {isValidYjsStateVector, isValidYjsUpdate} from './backup-validation'
 import {fromB64, todayKey, toHex, uid} from './util'
 import {CallController} from './call'
+import {ConnectionEpoch} from './connection-lifecycle'
 import {PeerAdmission} from './peer-admission'
 import {isCallSignalPayload, isPeerHandshakeHello, isPeerHandshakeProof, isMediaId, isMediaMetadata, isMediaRequest, isPresencePayload, MAX_MEDIA_BYTES, MAX_STATE_VECTOR_BYTES, MAX_UPDATE_BYTES, P2PRateGuard, toBinary} from './p2p-validation'
 import type {
@@ -93,6 +94,10 @@ export class Space {
   private myPresence: Presence = {}
   private destroyPromise: Promise<void> | null = null
   private destroyed = false
+  private readonly connectionEpoch = new ConnectionEpoch()
+  private connectPromise: Promise<void> | null = null
+  private disconnectPromise: Promise<void> | null = null
+  private reconnectPromise: Promise<void> | null = null
 
   constructor(pair: PairRecord) {
     this.pair = pair
@@ -143,11 +148,32 @@ export class Space {
   // ---------- networking ----------
 
   async connect() {
+    if (this.disconnectPromise) await this.disconnectPromise
     if (this.room) return
+    if (this.connectPromise) return this.connectPromise
+    const generation = this.connectionEpoch.begin()
+    const pending = this.connectInternal(generation)
+    this.connectPromise = pending
+    try {
+      await pending
+    } finally {
+      if (this.connectPromise === pending) this.connectPromise = null
+    }
+  }
+
+  private isCurrentConnection(generation: number) {
+    return !this.destroyed && this.connectionEpoch.isCurrent(generation)
+  }
+
+  private async connectInternal(generation: number) {
     await this.ready
-    const roomId = await hkdfHex(this.secret, 'room', 20)
-    const password = await hkdfHex(this.secret, 'sdp', 32)
-    const authKey = await hkdf(this.secret, 'auth')
+    if (!this.isCurrentConnection(generation)) return
+    const [roomId, password, authKey] = await Promise.all([
+      hkdfHex(this.secret, 'room', 20),
+      hkdfHex(this.secret, 'sdp', 32),
+      hkdf(this.secret, 'auth')
+    ])
+    if (!this.isCurrentConnection(generation)) return
     const me = this.me
     const peer = this.peer
     const admission = new PeerAdmission()
@@ -165,7 +191,7 @@ export class Space {
         onPeerHandshake: async (pid, send, receive) => {
           // Admit only one authenticated remote peer at a time. A second tab/device
           // cannot race the active peer or receive shared document/actions.
-          if (!admission.begin(pid)) throw new Error('another peer is already connecting')
+          if (!this.isCurrentConnection(generation) || !admission.begin(pid)) throw new Error('another peer is already connecting')
           try {
             const myNonce = toHex(crypto.getRandomValues(new Uint8Array(16)))
             await send({nonce: myNonce, device: me})
@@ -176,7 +202,7 @@ export class Space {
             const {data: proof} = await receive()
             const expected = await hmacHex(authKey, `${myNonce}|${peer}`)
             if (!isPeerHandshakeProof(proof) || !timingSafeEqual(proof.mac, expected)) throw new Error('bad proof')
-            if (!admission.complete(pid)) throw new Error('peer admission expired')
+            if (!this.isCurrentConnection(generation) || !admission.complete(pid)) throw new Error('peer admission expired')
           } catch (error) {
             admission.fail(pid)
             throw error
@@ -197,7 +223,7 @@ export class Space {
     }
 
     this.act.sv.onMessage = (sv, {peerId}) => {
-      if (!admission.isActive(peerId) || peerId !== this.peerId) return
+      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId) return
       const vector = toBinary(sv, MAX_STATE_VECTOR_BYTES)
       if (!vector || !traffic.allow('sv', vector.byteLength) || !isValidYjsStateVector(vector)) return
       try {
@@ -209,7 +235,7 @@ export class Space {
       }
     }
     this.act.up.onMessage = (up, {peerId}) => {
-      if (!admission.isActive(peerId) || peerId !== this.peerId) return
+      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId) return
       const update = toBinary(up, MAX_UPDATE_BYTES)
       if (!update || !traffic.allow('up', update.byteLength) || !isValidYjsUpdate(update, MAX_UPDATE_BYTES)) return
       try {
@@ -220,13 +246,13 @@ export class Space {
     }
 
     this.act.media.onReceiveProgress = (p, {peerId, metadata}) => {
-      if (!admission.isActive(peerId) || peerId !== this.peerId) return
+      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId) return
       if (!isMediaMetadata(metadata) || !Number.isFinite(p) || p < 0 || p > 1) return
       this.transfers.set(metadata.id, p)
       this.bump()
     }
     this.act.media.onMessage = async (data, {peerId, metadata}) => {
-      if (!admission.isActive(peerId) || peerId !== this.peerId) return
+      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId) return
       if (!isMediaMetadata(metadata)) return
       const bytes = toBinary(data, MAX_MEDIA_BYTES)
       if (!bytes || !traffic.allow('media', bytes.byteLength)) return
@@ -237,12 +263,12 @@ export class Space {
       this.bump()
     }
     this.act.need.onMessage = async (ids, {peerId}) => {
-      if (!admission.isActive(peerId) || peerId !== this.peerId) return
+      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId) return
       if (!isMediaRequest(ids) || !traffic.allow('need', ids.length * 64)) return
       for (const id of ids) await this.pushMedia(id)
     }
     this.act.typing.onMessage = (t, {peerId}) => {
-      if (!admission.isActive(peerId) || peerId !== this.peerId) return
+      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId) return
       if (typeof t !== 'boolean' || !traffic.allow('typing', 1)) return
       this.peerTyping = t
       clearTimeout(this.typingTimer)
@@ -250,7 +276,7 @@ export class Space {
       this.bump()
     }
     this.act.presence.onMessage = (p, {peerId}) => {
-      if (!admission.isActive(peerId) || peerId !== this.peerId) return
+      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId) return
       if (!isPresencePayload(p) || !traffic.allow('presence', 256)) return
       this.peerPresence = p
       this.bump()
@@ -261,7 +287,7 @@ export class Space {
     }
 
     room.onPeerJoin = peerId => {
-      if (!admission.isActive(peerId) || this.peerId) return
+      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || this.peerId) return
       this.peerId = peerId
       this.conn = 'online'
       this.act.sv.send(Y.encodeStateVector(this.doc), {target: peerId})
@@ -270,7 +296,7 @@ export class Space {
       this.bump()
     }
     room.onPeerLeave = peerId => {
-      if (peerId !== this.peerId) return
+      if (!this.isCurrentConnection(generation) || peerId !== this.peerId) return
       admission.leave(peerId)
       this.peerId = null
       this.peerTyping = false
@@ -280,7 +306,7 @@ export class Space {
       this.bump()
     }
     room.onPeerStream = (stream, peerId) => {
-      if (!admission.isActive(peerId) || peerId !== this.peerId) return
+      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId) return
       this.call.onRemoteStream(stream)
     }
   }
@@ -292,18 +318,47 @@ export class Space {
   }
 
   async disconnect() {
+    if (this.disconnectPromise) return this.disconnectPromise
+    const pending = this.disconnectInternal()
+    this.disconnectPromise = pending
+    try {
+      await pending
+    } finally {
+      if (this.disconnectPromise === pending) this.disconnectPromise = null
+    }
+  }
+
+  private async disconnectInternal() {
+    this.connectionEpoch.invalidate()
     this.call.onPeerLeft()
+    const connecting = this.connectPromise
+    if (connecting) await connecting.catch(() => {})
     const r = this.room
     this.room = null
     this.peerId = null
+    this.peerTyping = false
+    this.peerPresence = {}
+    this.transfers.clear()
+    this.requested.clear()
+    clearTimeout(this.typingTimer)
+    clearTimeout(this.needTimer)
     this.conn = 'offline'
     await r?.leave()
     this.bump()
   }
 
   async reconnect() {
-    await this.disconnect()
-    await this.connect()
+    if (this.reconnectPromise) return this.reconnectPromise
+    const pending = (async () => {
+      await this.disconnect()
+      await this.connect()
+    })()
+    this.reconnectPromise = pending
+    try {
+      await pending
+    } finally {
+      if (this.reconnectPromise === pending) this.reconnectPromise = null
+    }
   }
 
   get online() {
@@ -477,6 +532,8 @@ export class Space {
     if (this.destroyPromise) return this.destroyPromise
     this.destroyPromise = (async () => {
       if (!this.destroyed) {
+        this.destroyed = true
+        this.connectionEpoch.invalidate()
         this.destroyed = true
         this.connectionEpoch.invalidate()
         this.call.destroy()
