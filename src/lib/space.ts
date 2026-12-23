@@ -9,6 +9,7 @@ import {isValidYjsStateVector, isValidYjsUpdate} from './backup-validation'
 import {fromB64, todayKey, toHex, uid} from './util'
 import {CallController} from './call'
 import {ConnectionEpoch} from './connection-lifecycle'
+import {ReconnectBackoff} from './reconnect-backoff'
 import {PeerAdmission} from './peer-admission'
 import {isCallSignalPayload, isPeerHandshakeHello, isPeerHandshakeProof, isMediaId, isMediaMetadata, isMediaRequest, isPresencePayload, MAX_MEDIA_BYTES, MAX_STATE_VECTOR_BYTES, MAX_UPDATE_BYTES, P2PRateGuard, toBinary} from './p2p-validation'
 import type {
@@ -98,6 +99,8 @@ export class Space {
   private connectPromise: Promise<void> | null = null
   private disconnectPromise: Promise<void> | null = null
   private reconnectPromise: Promise<void> | null = null
+  private readonly reconnectBackoff = new ReconnectBackoff()
+  private mediaRequestTimers = new Set<ReturnType<typeof setTimeout>>()
 
   constructor(pair: PairRecord) {
     this.pair = pair
@@ -276,7 +279,14 @@ export class Space {
       if (typeof t !== 'boolean' || !traffic.allow('typing', 1)) return
       this.peerTyping = t
       clearTimeout(this.typingTimer)
-      if (t) this.typingTimer = setTimeout(() => ((this.peerTyping = false), this.bump()), 6000)
+      if (t) {
+        const generation = this.connectionEpoch.current()
+        this.typingTimer = setTimeout(() => {
+          if (!this.isCurrentConnection(generation)) return
+          this.peerTyping = false
+          this.bump()
+        }, 6000)
+      }
       this.bump()
     }
     this.act.presence.onMessage = (p, {peerId}) => {
@@ -293,6 +303,7 @@ export class Space {
     room.onPeerJoin = peerId => {
       if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || this.peerId) return
       this.peerId = peerId
+      this.reconnectBackoff.reset()
       this.conn = 'online'
       this.act.sv.send(Y.encodeStateVector(this.doc), {target: peerId})
       this.act.presence.send(this.myPresence, {target: peerId})
@@ -346,6 +357,8 @@ export class Space {
     this.requested.clear()
     clearTimeout(this.typingTimer)
     clearTimeout(this.needTimer)
+    for (const timer of this.mediaRequestTimers) clearTimeout(timer)
+    this.mediaRequestTimers.clear()
     this.conn = 'offline'
     await r?.leave()
     this.bump()
@@ -353,6 +366,7 @@ export class Space {
 
   async reconnect() {
     if (this.reconnectPromise) return this.reconnectPromise
+    if (!this.reconnectBackoff.tryAcquire()) return
     const pending = (async () => {
       await this.disconnect()
       await this.connect()
@@ -458,8 +472,12 @@ export class Space {
       if (missing.length && this.isCurrentConnection(generation) && peerId === this.peerId) {
         missing.forEach(id => this.requested.add(id))
         this.act.need.send(missing, {target: peerId}).catch(() => {})
-        // allow re-request later if the transfer never arrives
-        setTimeout(() => missing.forEach(id => this.requested.delete(id)), 60_000)
+        // Keep retry timers owned by this connection so disconnect can clean them up.
+        const retryTimer = setTimeout(() => {
+          this.mediaRequestTimers.delete(retryTimer)
+          if (this.isCurrentConnection(generation)) missing.forEach(id => this.requested.delete(id))
+        }, 60_000)
+        this.mediaRequestTimers.add(retryTimer)
       }
     }, delay)
   }
@@ -538,8 +556,6 @@ export class Space {
     if (this.destroyPromise) return this.destroyPromise
     this.destroyPromise = (async () => {
       if (!this.destroyed) {
-        this.destroyed = true
-        this.connectionEpoch.invalidate()
         this.destroyed = true
         this.connectionEpoch.invalidate()
         this.call.destroy()
