@@ -196,10 +196,14 @@ export class Space {
             const myNonce = toHex(crypto.getRandomValues(new Uint8Array(16)))
             await send({nonce: myNonce, device: me})
             const {data: hello} = await receive()
+            if (!this.isCurrentConnection(generation)) throw new Error('connection session expired')
             if (!isPeerHandshakeHello(hello) || hello.device !== peer) throw new Error('unknown device')
             const h = hello
-            await send({mac: await hmacHex(authKey, `${h.nonce}|${me}`)})
+            const responseMac = await hmacHex(authKey, `${h.nonce}|${me}`)
+            if (!this.isCurrentConnection(generation)) throw new Error('connection session expired')
+            await send({mac: responseMac})
             const {data: proof} = await receive()
+            if (!this.isCurrentConnection(generation)) throw new Error('connection session expired')
             const expected = await hmacHex(authKey, `${myNonce}|${peer}`)
             if (!isPeerHandshakeProof(proof) || !timingSafeEqual(proof.mac, expected)) throw new Error('bad proof')
             if (!this.isCurrentConnection(generation) || !admission.complete(pid)) throw new Error('peer admission expired')
@@ -412,7 +416,9 @@ export class Space {
           this.bump()
         }
       })
-      .catch(() => this.transfers.delete(id))
+      .catch(() => {
+        if (this.isCurrentConnection(generation) && peerId === this.peerId) this.transfers.delete(id)
+      })
   }
 
   /** Stores a blob locally and, if the peer is online, streams it to them. */
