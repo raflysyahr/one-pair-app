@@ -12,7 +12,7 @@ describe('cryptographic input and envelope validation', () => {
 
   it('rejects malformed, non-canonical, truncated and oversized AES-GCM envelopes', async () => {
     const key = crypto.getRandomValues(new Uint8Array(32))
-    for (const value of ['', '!!!!', 'AA==', 'A'.repeat(128)]) {
+    for (const value of ['', '!!!!', 'AA==', 'A'.repeat(90_000_000)]) {
       await expect(open(key, value)).rejects.toThrow('Invalid encrypted payload')
     }
     const truncated = toB64(new Uint8Array(27))
