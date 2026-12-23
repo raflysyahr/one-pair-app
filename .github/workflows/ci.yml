@@ -31,7 +31,7 @@ jobs:
       - name: Stage 2 — P2P payload and location validation tests
         run: npx vitest run tests/p2p-validation.test.ts --reporter=verbose
       - name: Stage 3 — pairing authentication and message validation tests
-        run: npx vitest run tests/pairing-validation.test.ts --reporter=verbose
+        run: npx vitest run tests/pairing-validation.test.ts tests/crypto-pairing.test.ts --reporter=verbose
       - name: Stage 4 — peer admission handshake validation tests
         run: npx vitest run tests/p2p-validation.test.ts --reporter=verbose
       - name: Stage 5 — Android Keystore identity migration tests
