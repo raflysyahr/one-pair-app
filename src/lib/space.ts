@@ -105,6 +105,7 @@ export class Space {
   private reconnectPromise: Promise<void> | null = null
   private readonly reconnectBackoff = new ReconnectBackoff()
   private mediaRequestTimers = new Set<ReturnType<typeof setTimeout>>()
+  private readonly mediaMemory = new P2PMediaMemoryBudget()
 
   constructor(pair: PairRecord) {
     this.pair = pair
@@ -195,7 +196,6 @@ export class Space {
     let sessionGuardToken: number | null = null
     const traffic = new P2PRateGuard()
     const mediaGuard = new MediaTransferGuard()
-    const mediaMemory = new P2PMediaMemoryBudget()
 
     this.conn = 'searching'
     this.bump()
@@ -286,7 +286,7 @@ export class Space {
       if (token === null) return
       const bytes = toBinary(data, MAX_MEDIA_BYTES)
       if (!bytes || !traffic.allow('media', bytes.byteLength)) return
-      const releaseMemory = mediaMemory.acquire(bytes.byteLength)
+      const releaseMemory = this.mediaMemory.acquire(bytes.byteLength)
       if (!releaseMemory) return
       try {
         await putMedia(metadata.id, new Blob([bytes as BlobPart], {type: metadata.mime}), metadata.name ?? undefined)
