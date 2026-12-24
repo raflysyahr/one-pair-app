@@ -10,7 +10,7 @@ type OnePairNative = {
   startKeepAlive(o?: {callAudio?: boolean; callVideo?: boolean}): Promise<void>
   stopKeepAlive(): Promise<void>
   batteryStatus(): Promise<{unrestricted: boolean; serviceRunning: boolean}>
-  requestBatteryExemption(): Promise<void>
+  openBatteryOptimizationSettings(): Promise<void>
   saveFile(o: {name: string; mime: string; data: string}): Promise<{saved: boolean}>
   encryptStorage(o: {plain: string}): Promise<{data: string}>
   decryptStorage(o: {data: string}): Promise<{plain: string}>
