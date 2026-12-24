@@ -6,6 +6,9 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 
 ## [Unreleased]
 
+### Fixed
+- Refit the live-location map when the set of sharing participants changes, so a newly visible second pin is brought into view without repeatedly moving the map on GPS updates.
+
 ### Security
 - Propagate pair-retirement tombstones through same-origin storage events so other tabs immediately tear down stale active spaces and release their database connections; tombstone removal alone never reopens a pair.
 
