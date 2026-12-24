@@ -13,7 +13,11 @@ import android.media.AudioAttributes;
 import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
+import android.os.ResultReceiver;
 import android.provider.Settings;
 import android.util.Base64;
 
@@ -266,11 +270,42 @@ public class OnePairNativePlugin extends Plugin {
 
     @PluginMethod
     public void startKeepAlive(PluginCall call) {
+        boolean callAudio = Boolean.TRUE.equals(call.getBoolean("callAudio", false));
+        boolean callVideo = Boolean.TRUE.equals(call.getBoolean("callVideo", false));
+        Handler handler = new Handler(Looper.getMainLooper());
+        final boolean[] settled = {false};
+        Runnable timeout = () -> {
+            if (settled[0]) return;
+            settled[0] = true;
+            call.reject("Timed out while starting the background connection service");
+        };
+        ResultReceiver receiver = new ResultReceiver(handler) {
+            @Override
+            protected void onReceiveResult(int resultCode, Bundle resultData) {
+                if (settled[0]) return;
+                settled[0] = true;
+                handler.removeCallbacks(timeout);
+                boolean serviceRunning = resultData != null && resultData.getBoolean("serviceRunning", false);
+                boolean mediaReady = resultData != null && resultData.getBoolean("callMediaTypesReady", false);
+                String error = resultData == null ? null : resultData.getString("lastStartError");
+                if (!serviceRunning) {
+                    call.reject("Android could not start the background connection service" + (error == null ? "" : ": " + error));
+                } else if ((callAudio || callVideo) && !mediaReady) {
+                    call.reject("Android could not activate the microphone/camera foreground-service types" + (error == null ? "" : ": " + error));
+                } else {
+                    call.resolve();
+                }
+            }
+        };
         try {
-            KeepAliveService.start(getContext(), Boolean.TRUE.equals(call.getBoolean("callAudio", false)), Boolean.TRUE.equals(call.getBoolean("callVideo", false)));
-            call.resolve();
+            KeepAliveService.start(getContext(), callAudio, callVideo, receiver);
+            handler.postDelayed(timeout, 5000);
         } catch (Exception e) {
-            call.reject(e.getMessage());
+            if (!settled[0]) {
+                settled[0] = true;
+                handler.removeCallbacks(timeout);
+                call.reject("Could not request the background connection service", e);
+            }
         }
     }
 
