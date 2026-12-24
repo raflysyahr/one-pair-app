@@ -4,7 +4,7 @@ import {isNative} from './platform'
 /** Bridge to android/app/src/main/java/app/onepair/p2p/OnePairNativePlugin.java */
 type OnePairNative = {
   show(o: {id: number; title: string; body: string; route?: string}): Promise<void>
-  showCall(o: {name: string; video: boolean}): Promise<void>
+  showCall(o: {name: string; video: boolean; pairId: string}): Promise<void>
   cancelCall(): Promise<void>
   clearMessages(): Promise<void>
   startKeepAlive(o?: {callAudio?: boolean; callVideo?: boolean; preserveCallMedia?: boolean}): Promise<void>
@@ -14,7 +14,7 @@ type OnePairNative = {
   saveFile(o: {name: string; mime: string; data: string}): Promise<{saved: boolean}>
   encryptStorage(o: {plain: string}): Promise<{data: string}>
   decryptStorage(o: {data: string}): Promise<{plain: string}>
-  addListener(event: 'callAction', fn: (e: {action: 'answer' | 'decline' | 'show'}) => void): Promise<PluginListenerHandle>
+  addListener(event: 'callAction', fn: (e: {action: 'answer' | 'decline' | 'show'; pairId?: string}) => void): Promise<PluginListenerHandle>
   addListener(event: 'openRoute', fn: (e: {route: string}) => void): Promise<PluginListenerHandle>
 }
 
