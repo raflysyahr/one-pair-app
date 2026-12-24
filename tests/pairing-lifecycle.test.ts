@@ -1,5 +1,5 @@
 import {afterEach, describe, expect, it, vi} from 'vitest'
-import {PairingSessionLifecycle} from '../src/lib/pairing-lifecycle'
+import {PairingSessionLifecycle, shouldResetGuestAfterPeerLeave} from '../src/lib/pairing-lifecycle'
 
 describe('pairing session lifecycle', () => {
   afterEach(() => vi.useRealTimers())
@@ -21,5 +21,18 @@ describe('pairing session lifecycle', () => {
     vi.useFakeTimers(); const life = new PairingSessionLifecycle(); const cb = vi.fn()
     life.arm(1000, cb); vi.advanceTimersByTime(500); life.close(); vi.advanceTimersByTime(1000)
     expect(cb).not.toHaveBeenCalled()
+  })
+})
+
+describe('guest pairing peer departure guard', () => {
+  it('resets when the current host leaves before welcome processing', () => {
+    expect(shouldResetGuestAfterPeerLeave(true, false)).toBe(true)
+  })
+  it('does not reset while the guest is processing welcome', () => {
+    expect(shouldResetGuestAfterPeerLeave(true, true)).toBe(false)
+  })
+  it('ignores departures from a different peer', () => {
+    expect(shouldResetGuestAfterPeerLeave(false, false)).toBe(false)
+    expect(shouldResetGuestAfterPeerLeave(false, true)).toBe(false)
   })
 })
