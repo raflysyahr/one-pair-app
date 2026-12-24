@@ -17,7 +17,7 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 
 ### Security
 - Remove the unused Android FileProvider declaration and broad external-storage path configuration; photo selection continues through the WebView picker and backup export through the system document picker.
-- Schedule gentle nudge reminders as inexact alarms and remove the special exact-alarm permission; reminder delivery is best-effort and no longer requests exact-alarm access.
+- Schedule gentle nudge reminders as inexact alarms and exclude the Local Notifications plugin's exact-alarm declaration from the merged Android manifest; reminder delivery is best-effort and does not require special exact-alarm access.
 
 ### Security
 - Propagate pair-retirement tombstones through same-origin storage events so other tabs immediately tear down stale active spaces and release their database connections; tombstone removal alone never reopens a pair.
