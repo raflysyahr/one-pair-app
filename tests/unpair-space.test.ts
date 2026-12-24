@@ -28,7 +28,7 @@ vi.mock('../src/lib/space', () => ({
 }))
 
 import {addPair, identity, type PairRecord} from '../src/lib/identity'
-import {hasMedia, putMedia} from '../src/lib/idb'
+import {getPinnedMediaReferences, hasMedia, pinMediaReferences, putMedia} from '../src/lib/idb'
 import {syncSpaces, unpairSpace} from '../src/lib/spaces'
 
 const pair = (id: string): PairRecord => ({
@@ -82,7 +82,20 @@ describe('unpairSpace', () => {
     expect(fixtures.get('pair-a')?.destroy).toHaveBeenCalledWith(true)
   })
 
-  it('does not remove the pair identity if local database deletion fails', async () => {
+  it('releases pair pins after successful unpair but keeps media blobs', async () => {
+    fixtures.set('pair-release-unpair', {mediaIds: ['unpair001'], destroy: vi.fn()})
+    await media('unpair001')
+    await pinMediaReferences('pair-release-unpair', ['unpair001'])
+    addPair(pair('pair-release-unpair'))
+    await Promise.resolve()
+
+    await unpairSpace('pair-release-unpair')
+
+    expect((await getPinnedMediaReferences()).has('unpair001')).toBe(false)
+    expect(await hasMedia('unpair001')).toBe(true)
+  })
+
+  it('does not release pair pins when local database deletion fails', async () => {
     const failure = new Error('database is blocked')
     fixtures.set('pair-fail', {mediaIds: ['mediafail'], destroyError: failure, destroy: vi.fn()})
     await media('mediafail')
