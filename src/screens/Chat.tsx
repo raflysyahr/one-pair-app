@@ -1,5 +1,6 @@
 import {memo, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
 import {
+  ArrowLeft,
   Camera,
   CornerUpLeft,
   Copy,
@@ -31,6 +32,7 @@ import type {Space} from '../lib/space'
 import {useActiveSpace, useSpaceVersion} from '../lib/spaces'
 import type {Msg} from '../lib/types'
 import {cx, fmtAgo, fmtBytes, fmtDay, fmtDuration, fmtTime, URL_RE} from '../lib/util'
+import {goTab} from '../lib/nav'
 
 const PAGE = 60
 const REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🔥']
@@ -547,6 +549,9 @@ export default function Chat() {
   return (
     <div className="chat" style={opaqueTheme && wallpaper ? {background: wallpaper} : undefined}>
       <div className="chat-head">
+        <button className="icon-btn plain chat-back" onClick={() => goTab('home')} aria-label="Back to Home" title="Home">
+          <ArrowLeft size={21} />
+        </button>
         <Avatar p={peer} size={40} conn={space.conn} />
         <div className="grow">
           <h3 className="ellipsis">{peer.name}</h3>
