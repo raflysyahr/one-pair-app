@@ -130,6 +130,25 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK"
           echo "Release APK signature verified."
 
+      - name: Verify final APK permissions
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          test -x "$AAPT"
+          "$AAPT" dump permissions "$APK" | tee "$RUNNER_TEMP/onepair-apk-permissions.txt"
+
+          if grep -Fq "android.permission.SCHEDULE_EXACT_ALARM" "$RUNNER_TEMP/onepair-apk-permissions.txt"; then
+            echo "::error::SCHEDULE_EXACT_ALARM is still present in the final APK manifest."
+            exit 1
+          fi
+
+          if ! grep -Fq "android.permission.RECEIVE_BOOT_COMPLETED" "$RUNNER_TEMP/onepair-apk-permissions.txt"; then
+            echo "::error::RECEIVE_BOOT_COMPLETED is missing; scheduled notifications may not be restored after reboot."
+            exit 1
+          fi
+          echo "Final APK permission manifest verified."
+
       - name: Collect artifacts
         env:
           OWNER: ${{ github.repository_owner }}
