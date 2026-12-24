@@ -42,8 +42,6 @@ describe('P2P media transfer admission gate', () => {
     expect(gate.snapshot()).toEqual({active: 0})
     expect(gate.acquire('out', 'media456')).not.toBeNull()
   })
-})
-
   it('cancels all active jobs and allows a new session to reuse their IDs', () => {
     const gate = new P2PMediaTransferGate(2)
     const oldRelease = gate.acquire('out', 'media123')
@@ -68,3 +66,6 @@ describe('P2P media transfer admission gate', () => {
     release?.()
     expect(gate.snapshot()).toEqual({active: 0})
   })
+
+})
+
