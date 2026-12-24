@@ -7,6 +7,7 @@ import {nativeBridge} from './lib/native'
 import {initChannels, notifyNow, pingPartner, toast} from './lib/notify'
 import {hapticPattern, isAppHidden, isNative, onAppVisibility} from './lib/platform'
 import {needsCallMediaForegroundService} from './lib/call-service-lifecycle'
+import {PendingCallNotificationAction, type CallNotificationAction} from './lib/call-notification-action'
 import {initAutoLock} from './lib/security'
 import {settings} from './lib/settings'
 import {allSpaces, onSpaceCreated, reconnectAll, syncSpaces} from './lib/spaces'
@@ -38,6 +39,14 @@ const describe = (m: Msg) => {
   }
 }
 
+const pendingCallAction = new PendingCallNotificationAction()
+
+const applyCallNotificationAction = (space: ReturnType<typeof allSpaces>[number], action: CallNotificationAction) => {
+  settings.set({activePairId: space.pair.id})
+  if (action === 'answer') space.call.accept()
+  else space.call.decline()
+}
+
 const viewingChat = (pairId: string) =>
   !isAppHidden() && nav.get().tab === 'chat' && !nav.get().stack.length && settings.get().activePairId === pairId
 
@@ -46,6 +55,12 @@ export const bootstrap = () => {
   initChannels()
 
   onSpaceCreated(space => {
+    // A notification action may arrive before reconnect delivers its ring signal.
+    space.subscribe(() => {
+      const action = pendingCallAction.take(space.call.state.phase)
+      if (action) applyCallNotificationAction(space, action)
+    })
+
     // Incoming messages → in-app toast or system notification.
     space.onIncoming(m => {
       if (m.from === space.me) return
@@ -143,11 +158,10 @@ export const bootstrap = () => {
 
     // Answer / Decline buttons on the incoming-call notification.
     bridge.addListener('callAction', ({action}) => {
+      if (action !== 'answer' && action !== 'decline') return
       const ringing = allSpaces().find(s => s.call.state.phase === 'incoming')
-      if (!ringing) return
-      settings.set({activePairId: ringing.pair.id})
-      if (action === 'answer') ringing.call.accept()
-      else if (action === 'decline') ringing.call.decline()
+      if (ringing) applyCallNotificationAction(ringing, action)
+      else pendingCallAction.queue(action)
     })
   }
 
