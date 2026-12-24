@@ -7,6 +7,9 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 ## [Unreleased]
 
 ### Security
+- Drain queued Yjs media-reference index writes before deleting a pair database, so a just-observed reference cannot race with the subsequent safe pin-release step.
+
+### Security
 - Release a pair's historical media-reference pins only after its persisted Yjs database is successfully deleted. Keep shared media blobs intact and fail safely if index maintenance fails; garbage collection remains disabled while unloaded-pair references cannot be ruled out.
 
 ### Security
