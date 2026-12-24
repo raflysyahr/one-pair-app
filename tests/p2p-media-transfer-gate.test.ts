@@ -43,3 +43,28 @@ describe('P2P media transfer admission gate', () => {
     expect(gate.acquire('out', 'media456')).not.toBeNull()
   })
 })
+
+  it('cancels all active jobs and allows a new session to reuse their IDs', () => {
+    const gate = new P2PMediaTransferGate(2)
+    const oldRelease = gate.acquire('out', 'media123')
+    expect(oldRelease).not.toBeNull()
+    gate.cancelAll()
+    expect(gate.snapshot()).toEqual({active: 0})
+
+    const newRelease = gate.acquire('out', 'media123')
+    expect(newRelease).not.toBeNull()
+    oldRelease?.()
+    expect(gate.snapshot()).toEqual({active: 1})
+    newRelease?.()
+    expect(gate.snapshot()).toEqual({active: 0})
+  })
+
+  it('cancellation is idempotent when late cleanup runs more than once', () => {
+    const gate = new P2PMediaTransferGate(1)
+    const release = gate.acquire('in', 'media123')
+    gate.cancelAll()
+    gate.cancelAll()
+    release?.()
+    release?.()
+    expect(gate.snapshot()).toEqual({active: 0})
+  })
