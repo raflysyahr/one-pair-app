@@ -10,6 +10,7 @@ import {fromB64, todayKey, toHex, uid} from './util'
 import {CallController} from './call'
 import {ConnectionEpoch} from './connection-lifecycle'
 import {withPairDatabaseLock} from './pair-database-lock'
+import {isPairDatabaseRetired} from './pair-database-retirement'
 import {ReconnectBackoff} from './reconnect-backoff'
 import {PeerAdmission} from './peer-admission'
 import {P2PSessionGuard} from './session-authorization'
@@ -117,7 +118,7 @@ export class Space {
     this.secret = fromB64(pair.secret)
     this.ready = withPairDatabaseLock(pair.id, async () => {
       // Opening and deleting the same pair database are serialized across tabs.
-      if (this.destroyed) return
+      if (this.destroyed || isPairDatabaseRetired(pair.id)) return
       this.persistence = new IndexeddbPersistence(`onepair-${pair.id}`, this.doc)
       await this.persistence.whenSynced
     }).then(async () => {
@@ -198,7 +199,7 @@ export class Space {
 
   private async connectInternal(generation: number) {
     await this.ready
-    if (!this.isCurrentConnection(generation)) return
+    if (!this.isCurrentConnection(generation) || isPairDatabaseRetired(this.pair.id)) return
     const [roomId, password, authKey] = await Promise.all([
       hkdfHex(this.secret, 'room', 20),
       hkdfHex(this.secret, 'sdp', 32),
