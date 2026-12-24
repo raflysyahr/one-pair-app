@@ -62,9 +62,11 @@ public class OnePairNativePlugin extends Plugin {
     static final String ACTION_DECLINE = "app.onepair.p2p.CALL_DECLINE";
     static final String EXTRA_CALL_ACTION = "onepair_call_action";
     static final String EXTRA_ROUTE = "onepair_route";
+    static final String EXTRA_PAIR_ID = "onepair_pair_id";
 
     private static OnePairNativePlugin instance;
     private static String pendingAction;
+    private static String pendingActionPairId;
     private static String pendingRoute;
     private BroadcastReceiver declineReceiver;
 
@@ -76,13 +78,14 @@ public class OnePairNativePlugin extends Plugin {
             @Override
             public void onReceive(Context c, Intent i) {
                 stopRinging(c);
-                emitCallAction("decline");
+                emitCallAction("decline", i.getStringExtra(EXTRA_PAIR_ID));
             }
         };
         ContextCompat.registerReceiver(getContext(), declineReceiver, new IntentFilter(ACTION_DECLINE), ContextCompat.RECEIVER_NOT_EXPORTED);
         if (pendingAction != null) {
-            emitCallAction(pendingAction);
+            emitCallAction(pendingAction, pendingActionPairId);
             pendingAction = null;
+            pendingActionPairId = null;
         }
         if (pendingRoute != null) {
             emitRoute(pendingRoute);
@@ -135,16 +138,21 @@ public class OnePairNativePlugin extends Plugin {
             else pendingRoute = route;
         }
         String action = intent.getStringExtra(EXTRA_CALL_ACTION);
+        String pairId = intent.getStringExtra(EXTRA_PAIR_ID);
         if (action == null) return;
         intent.removeExtra(EXTRA_CALL_ACTION);
+        intent.removeExtra(EXTRA_PAIR_ID);
         if (Build.VERSION.SDK_INT >= 27) {
             // Let the incoming-call screen appear over the lock screen and wake the display.
             activity.setShowWhenLocked(true);
             activity.setTurnScreenOn(true);
         }
         if ("answer".equals(action)) stopRinging(activity);
-        if (instance != null) instance.emitCallAction(action);
-        else pendingAction = action;
+        if (instance != null) instance.emitCallAction(action, pairId);
+        else {
+            pendingAction = action;
+            pendingActionPairId = pairId;
+        }
     }
 
     /** Notification tapped: tell the web layer which screen to open (retained until a listener attaches). */
@@ -154,22 +162,28 @@ public class OnePairNativePlugin extends Plugin {
         notifyListeners("openRoute", data, true);
     }
 
-    private void emitCallAction(String action) {
+    private void emitCallAction(String action, String pairId) {
         JSObject data = new JSObject();
         data.put("action", action);
+        if (pairId != null) data.put("pairId", pairId);
         notifyListeners("callAction", data, true);
     }
 
     private PendingIntent activityIntent(int req, String callAction) {
-        return activityIntent(req, callAction, null);
+        return activityIntent(req, callAction, null, null);
     }
 
     private PendingIntent activityIntent(int req, String callAction, String route) {
+        return activityIntent(req, callAction, route, null);
+    }
+
+    private PendingIntent activityIntent(int req, String callAction, String route, String pairId) {
         Context ctx = getContext();
         Intent i = new Intent(ctx, MainActivity.class);
         i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         if (callAction != null) i.putExtra(EXTRA_CALL_ACTION, callAction);
         if (route != null) i.putExtra(EXTRA_ROUTE, route);
+        if (pairId != null) i.putExtra(EXTRA_PAIR_ID, pairId);
         return PendingIntent.getActivity(ctx, req, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
@@ -203,10 +217,16 @@ public class OnePairNativePlugin extends Plugin {
         Context ctx = getContext();
         String name = call.getString("name", "Your pair");
         boolean video = Boolean.TRUE.equals(call.getBoolean("video", false));
+        String pairId = call.getString("pairId", "");
+        if (pairId.isEmpty()) {
+            call.reject("Missing pair ID for incoming call");
+            return;
+        }
 
         Intent decline = new Intent(ACTION_DECLINE).setPackage(ctx.getPackageName());
+        decline.putExtra(EXTRA_PAIR_ID, pairId);
         PendingIntent declinePi = PendingIntent.getBroadcast(ctx, 2, decline, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        PendingIntent ringing = activityIntent(3, "show");
+        PendingIntent ringing = activityIntent(3, "show", null, pairId);
 
         Person caller = new Person.Builder().setName(name).setImportant(true).build();
         NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, CH_CALLS)
@@ -222,7 +242,7 @@ public class OnePairNativePlugin extends Plugin {
             .setContentIntent(ringing)
             // Android 14+: shown full-screen only if the user allowed it; otherwise a persistent heads-up.
             .setFullScreenIntent(ringing, true)
-            .setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, declinePi, activityIntent(4, "answer")).setIsVideo(video));
+            .setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, declinePi, activityIntent(4, "answer", null, pairId)).setIsVideo(video));
         try {
             Notification n = b.build();
             n.flags |= Notification.FLAG_INSISTENT; // keep ringing until answered/declined
