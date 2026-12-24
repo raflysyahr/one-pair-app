@@ -7,6 +7,9 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 ## [Unreleased]
 
 ### Security
+- Release a pair's historical media-reference pins only after its persisted Yjs database is successfully deleted. Keep shared media blobs intact and fail safely if index maintenance fails; garbage collection remains disabled while unloaded-pair references cannot be ruled out.
+
+### Security
 - Add an origin-wide, append-only IndexedDB media reference index. Local and remote Yjs updates pin newly observed references through serialized readwrite transactions, so concurrent tabs and pair spaces merge references without releasing historical pins. Automatic garbage collection remains disabled; the index is conservative and non-destructive.
 
 ### Security
