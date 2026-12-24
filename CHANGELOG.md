@@ -6,6 +6,9 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 
 ## [Unreleased]
 
+### Security
+- Remove the direct battery-optimization exemption permission and open Android battery settings for manual user configuration instead; background reachability status remains available without requesting the special exemption.
+
 ### Fixed
 - Hide the floating bottom tab navigation while Chat is open, add a direct Back to Home control in the chat header, and keep the message composer above Android gesture-navigation insets.
 - Publish an initial GPS/network location fix before enabling live sharing, then continue tracking with watch-position updates and retry location acquisition after watcher errors so the partner receives an immediate map pin and distance can be calculated.
