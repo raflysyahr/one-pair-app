@@ -29,6 +29,10 @@ public class KeepAliveService extends Service {
     static final String EXTRA_CALL_VIDEO = "callVideo";
 
     static volatile boolean running = false;
+    /** True only when requested call media foreground-service types were accepted by Android. */
+    static volatile boolean callMediaTypesActive = false;
+    /** Last foreground promotion error, retained for diagnostics until the next successful promotion. */
+    static volatile String lastStartError = null;
 
     public static void start(Context ctx, boolean callAudio, boolean callVideo) {
         Intent i = new Intent(ctx, KeepAliveService.class);
@@ -114,19 +118,32 @@ public class KeepAliveService extends Service {
             if (audio) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
             if (video) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA;
         }
+        boolean callMediaRequested = Build.VERSION.SDK_INT >= 30 && (audio || video);
         try {
             ServiceCompat.startForeground(this, ID, n, type);
             running = true;
+            callMediaTypesActive = !callMediaRequested || ((type & (audio ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE : 0)) != 0
+                && (type & (video ? ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA : 0)) != 0);
+            lastStartError = null;
         } catch (Exception e) {
-            // e.g. started from background on Android 12+, or call types without the permission – fall back to the basic type.
+            // Keep basic reachability where possible, but do not report call media types as active.
+            callMediaTypesActive = false;
+            lastStartError = describeError(e);
             try {
                 ServiceCompat.startForeground(this, ID, n, Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING : 0);
                 running = true;
-            } catch (Exception ignored) {
+            } catch (Exception fallbackError) {
+                lastStartError = lastStartError + "; fallback failed: " + describeError(fallbackError);
+                running = false;
                 stopSelf();
             }
         }
         return START_STICKY;
+    }
+
+    private static String describeError(Exception error) {
+        String message = error.getMessage();
+        return error.getClass().getSimpleName() + (message == null || message.isEmpty() ? "" : ": " + message);
     }
 
     /** Swiped away from recents: the web layer is gone, so tell the user they're no longer reachable. */
@@ -152,6 +169,7 @@ public class KeepAliveService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        callMediaTypesActive = false;
         super.onDestroy();
     }
 
