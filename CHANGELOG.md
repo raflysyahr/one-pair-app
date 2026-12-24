@@ -7,6 +7,7 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 ## [Unreleased]
 
 ### Fixed
+- Publish an initial GPS/network location fix before enabling live sharing, then continue tracking with watch-position updates and retry location acquisition after watcher errors so the partner receives an immediate map pin and distance can be calculated.
 - Retry one-time location sharing with a network-friendly, lower-accuracy request when high-accuracy GPS times out; request location permission when needed and do not retry permission denials.
 - Keep the chat composer clear of Android gesture-navigation areas, including devices where the safe-area inset is not reported, while preserving compact keyboard spacing.
 - Constrain pairing fingerprint emojis to a responsive single row so they cannot widen the screen or introduce horizontal scrolling.
