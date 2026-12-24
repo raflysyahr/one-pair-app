@@ -394,17 +394,14 @@ public class OnePairNativePlugin extends Plugin {
     }
 
     @PluginMethod
-    public void requestBatteryExemption(PluginCall call) {
-        Context ctx = getContext();
+    public void openBatteryOptimizationSettings(PluginCall call) {
         try {
-            Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.getPackageName()));
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            ctx.startActivity(i);
-        } catch (Exception e) {
             Intent i = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            ctx.startActivity(i);
+            getContext().startActivity(i);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Could not open battery optimization settings", e);
         }
-        call.resolve();
     }
 }
