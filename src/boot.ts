@@ -6,6 +6,7 @@ import {planNotifications} from './lib/nudges'
 import {nativeBridge} from './lib/native'
 import {initChannels, notifyNow, pingPartner, toast} from './lib/notify'
 import {hapticPattern, isAppHidden, isNative, onAppVisibility} from './lib/platform'
+import {needsCallMediaForegroundService} from './lib/call-service-lifecycle'
 import {initAutoLock} from './lib/security'
 import {settings} from './lib/settings'
 import {allSpaces, onSpaceCreated, reconnectAll, syncSpaces} from './lib/spaces'
@@ -122,7 +123,7 @@ export const bootstrap = () => {
     // Stay reachable in the background (foreground service) whenever there's at least one pair.
     const syncKeepAlive = () => {
       const want = settings.get().keepAlive && identity.get().pairs.length > 0
-      const inCall = allSpaces().some(s => s.call.state.phase === 'active')
+      const inCall = allSpaces().some(s => needsCallMediaForegroundService(s.call.state.phase))
       if (inCall) return
       ;(want ? bridge.startKeepAlive({preserveCallMedia: true}) : bridge.stopKeepAlive()).catch(() => {})
     }
