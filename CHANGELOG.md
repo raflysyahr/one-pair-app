@@ -11,7 +11,7 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 - Remove the direct battery-optimization exemption permission and open Android battery settings for manual user configuration instead; background reachability status remains available without requesting the special exemption.
 
 ### Fixed
-- Track foreground-service promotion separately from call-media activation: if Android rejects microphone/camera service types but accepts the reachability fallback, diagnostics report that call media types are inactive and retain the promotion error instead of implying the call-specific service setup succeeded.
+- Track foreground-service promotion separately from call-media readiness: if Android rejects microphone/camera service types but accepts the reachability fallback, diagnostics report that call media type requirements are not satisfied and retain the promotion error instead of implying the call-specific service setup succeeded.
 - Start the microphone/camera foreground-service types as soon as an outgoing call acquires media, before the user can background the app while waiting for the peer to answer; restore the normal reachability service when that outgoing call ends. Upgrade the service when an active audio call enables video.
 - Hide the floating bottom tab navigation while Chat is open, add a direct Back to Home control in the chat header, and keep the message composer above Android gesture-navigation insets.
 - Publish an initial GPS/network location fix before enabling live sharing, then continue tracking with watch-position updates and retry location acquisition after watcher errors so the partner receives an immediate map pin and distance can be calculated.
