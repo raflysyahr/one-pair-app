@@ -11,3 +11,6 @@ export class PairingSessionLifecycle {
   clearTimer(): void { if (this.timer !== null) clearTimeout(this.timer); this.timer = null }
   close(): void { this.active = false; this.clearTimer() }
 }
+/** A departing host must not cancel a guest that has already received welcome. */
+export const shouldResetGuestAfterPeerLeave = (isCurrentPeer: boolean, processingWelcome: boolean): boolean =>
+  isCurrentPeer && !processingWelcome
