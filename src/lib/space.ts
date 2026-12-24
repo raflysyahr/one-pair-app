@@ -116,7 +116,9 @@ export class Space {
     this.secret = fromB64(pair.secret)
     this.persistence = new IndexeddbPersistence(`onepair-${pair.id}`, this.doc)
     this.ready = this.persistence.whenSynced.then(async () => {
-      await this.syncMediaReferences()
+      // A reference-index failure must never prevent the pair document from loading;
+      // it only disables future reclamation, which remains globally disabled.
+      await this.syncMediaReferences().catch(() => {})
     })
     this.call = new CallController(this)
 
