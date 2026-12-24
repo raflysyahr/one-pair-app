@@ -3,7 +3,7 @@ import {nativeBridge} from './native'
 import {decodeIdentityStorage, encodeIdentityStorage} from './identity-storage'
 import {randomCode, uid} from './util'
 import {restorePairDatabase} from './pair-database-retirement'
-import {isProfile, normalizeProfile} from './profile-validation'
+import {normalizeProfile} from './profile-validation'
 
 export type Mode = 'friends' | 'couple'
 export type Profile = {name: string; emoji: string; avatar?: string}
