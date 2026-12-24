@@ -141,6 +141,24 @@ jobs:
       - name: Assemble debug APK
         working-directory: android
         run: chmod +x gradlew && ./gradlew -I repositories.init.gradle assembleDebug --no-daemon
+      - name: Verify final debug APK permissions
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          test -x "$AAPT"
+          "$AAPT" dump permissions "$APK" | tee "$RUNNER_TEMP/onepair-debug-apk-permissions.txt"
+
+          if grep -Fq "android.permission.SCHEDULE_EXACT_ALARM" "$RUNNER_TEMP/onepair-debug-apk-permissions.txt"; then
+            echo "::error::SCHEDULE_EXACT_ALARM is still present in the final debug APK manifest."
+            exit 1
+          fi
+
+          if ! grep -Fq "android.permission.RECEIVE_BOOT_COMPLETED" "$RUNNER_TEMP/onepair-debug-apk-permissions.txt"; then
+            echo "::error::RECEIVE_BOOT_COMPLETED is missing from the final debug APK manifest."
+            exit 1
+          fi
+          echo "Final debug APK permission manifest verified."
       - uses: actions/upload-artifact@v4
         with:
           name: OnePair-debug-${{ github.sha }}
