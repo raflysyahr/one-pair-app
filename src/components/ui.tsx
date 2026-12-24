@@ -7,13 +7,17 @@ import {dismissToast, toasts} from '../lib/notify'
 import type {Profile} from '../lib/identity'
 import type {ConnState} from '../lib/space'
 import {cx} from '../lib/util'
+import {normalizeProfile} from '../lib/profile-validation'
 
-export const Avatar = ({p, size = 40, conn}: {p: Profile; size?: number; conn?: ConnState}) => (
+export const Avatar = ({p, size = 40, conn}: {p: Profile; size?: number; conn?: ConnState}) => {
+  const profile = normalizeProfile(p)
+  return (
   <div className="avatar" style={{width: size, height: size, fontSize: size * 0.5}}>
-    {p.avatar ? <img src={p.avatar} alt="" /> : <span>{p.emoji}</span>}
+    {profile.avatar ? <img src={profile.avatar} alt="" referrerPolicy="no-referrer" /> : <span>{profile.emoji}</span>}
     {conn && <i className={cx('dot', conn === 'online' && 'on', conn === 'searching' && 'searching')} />}
   </div>
-)
+  )
+}
 
 export const TopBar = ({title, sub, right, noBack}: {title: ReactNode; sub?: ReactNode; right?: ReactNode; noBack?: boolean}) => (
   <div className="topbar">
