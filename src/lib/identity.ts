@@ -3,6 +3,7 @@ import {nativeBridge} from './native'
 import {decodeIdentityStorage, encodeIdentityStorage} from './identity-storage'
 import {randomCode, uid} from './util'
 import {restorePairDatabase} from './pair-database-retirement'
+import {isProfile, normalizeProfile} from './profile-validation'
 
 export type Mode = 'friends' | 'couple'
 export type Profile = {name: string; emoji: string; avatar?: string}
@@ -40,7 +41,7 @@ const isIdentity = (value: unknown): value is Identity => {
   if (!value || typeof value !== 'object') return false
   const v = value as Partial<Identity>
   return typeof v.deviceId === 'string' && typeof v.code === 'string' &&
-    !!v.profile && typeof v.profile.name === 'string' && Array.isArray(v.pairs) &&
+    !!v.profile && Array.isArray(v.pairs) &&
     typeof v.onboarded === 'boolean' && (v.defaultMode === 'friends' || v.defaultMode === 'couple') &&
     v.pairs.every(p => !!p && typeof p.id === 'string' && typeof p.secret === 'string')
 }
@@ -80,7 +81,7 @@ export const prepareIdentityStorage = async () => {
   )
   if (decoded) {
     if (!isIdentity(decoded.value)) throw new Error('Stored OnePair identity has an invalid structure')
-    store.set(decoded.value)
+    store.set({...decoded.value, profile: normalizeProfile(decoded.value.profile, initial.profile)})
   }
   ready = true
   if (!decoded || decoded.needsMigration) {
