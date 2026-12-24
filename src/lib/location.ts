@@ -50,9 +50,10 @@ const watchers = new AsyncResourceRegistry()
 
 export const startLiveShare = async (space: Space) => {
   const generation = watchers.begin(space.pair.id)
-  liveShare.set(s => ({active: {...s.active, [space.pair.id]: true}}))
+  liveShare.set(s => ({active: {...s.active, [space.pair.id]: false}}))
   let lastWrite = 0
   let lastFix: Fix | null = null
+  let recovering = false
   const write = (f: Fix) => {
     if (!watchers.isCurrent(space.pair.id, generation)) return
     const moved = lastFix ? haversineKm(lastFix, f) * 1000 : Infinity
@@ -61,21 +62,46 @@ export const startLiveShare = async (space: Space) => {
     if (!isLocationPayload(payload)) return
     lastWrite = payload.ts
     lastFix = f
+    // Yjs replicates this location to the paired device over the authenticated P2P session.
     space.locations.set(space.me, payload)
   }
-  if (isNative) {
-    const {Geolocation} = await import('@capacitor/geolocation')
-    const id = await Geolocation.watchPosition({enableHighAccuracy: true}, p => {
-      if (p) write({lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy})
-    })
-    watchers.register(space.pair.id, generation, () => { void Geolocation.clearWatch({id}).catch(() => {}) })
-  } else {
-    const id = navigator.geolocation.watchPosition(
-      p => write({lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy}),
-      () => {},
-      {enableHighAccuracy: true}
-    )
-    watchers.register(space.pair.id, generation, () => navigator.geolocation.clearWatch(id))
+  const recover = () => {
+    if (recovering || !watchers.isCurrent(space.pair.id, generation)) return
+    recovering = true
+    void getPosition().then(write).catch(() => {}).finally(() => { recovering = false })
+  }
+
+  try {
+    // Publish a first fix before reporting sharing as active. A watch callback is
+    // not guaranteed to fire promptly on Android when GPS is cold or unavailable.
+    write(await getPosition())
+
+    if (isNative) {
+      const {Geolocation} = await import('@capacitor/geolocation')
+      const id = await Geolocation.watchPosition(
+        {enableHighAccuracy: true, timeout: 20000, maximumAge: 30000},
+        (p, error) => {
+          if (error) recover()
+          else if (p) write({lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy})
+        }
+      )
+      watchers.register(space.pair.id, generation, () => { void Geolocation.clearWatch({id}).catch(() => {}) })
+    } else {
+      const id = navigator.geolocation.watchPosition(
+        p => write({lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy}),
+        recover,
+        {enableHighAccuracy: true, timeout: 20000, maximumAge: 30000}
+      )
+      watchers.register(space.pair.id, generation, () => navigator.geolocation.clearWatch(id))
+    }
+    if (watchers.isCurrent(space.pair.id, generation)) {
+      liveShare.set(s => ({active: {...s.active, [space.pair.id]: true}}))
+    }
+  } catch (error) {
+    watchers.stop(space.pair.id)
+    liveShare.set(s => ({active: {...s.active, [space.pair.id]: false}}))
+    space.locations.delete(space.me)
+    throw error
   }
 }
 
