@@ -7,6 +7,9 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 ## [Unreleased]
 
 ### Security
+- Add conservative orphaned-media recovery after all pair documents hydrate; retain referenced, recent, legacy, and malformed records, and reclaim only unreferenced media with a trustworthy timestamp older than 24 hours.
+
+### Security
 - Enforce an atomic 512 MiB and 5,000-item cap for persisted media; account for replacements correctly, reject unreadable existing records, and abort writes cleanly when the local storage budget is exhausted.
 
 ### Security
