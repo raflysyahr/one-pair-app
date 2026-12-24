@@ -379,6 +379,7 @@ export class Space {
       protocol.leave(peerId, generation)
       sessionGuard.invalidate(generation)
       sessionGuardToken = null
+      this.cancelMediaTransfers()
       this.peerId = null
       this.peerTyping = false
       this.conn = 'searching'
@@ -411,6 +412,7 @@ export class Space {
 
   private async disconnectInternal() {
     this.connectionEpoch.invalidate()
+    this.cancelMediaTransfers()
     this.call.onPeerLeft()
     const connecting = this.connectPromise
     if (connecting) await connecting.catch(() => {})
@@ -427,6 +429,16 @@ export class Space {
     this.mediaRequestTimers.clear()
     this.conn = 'offline'
     await r?.leave()
+    this.bump()
+  }
+
+  /** Cancel visible and admitted media work when its owning peer session ends. */
+  private cancelMediaTransfers() {
+    this.mediaTransferGate.cancelAll()
+    this.transfers.clear()
+    this.requested.clear()
+    for (const timer of this.mediaRequestTimers) clearTimeout(timer)
+    this.mediaRequestTimers.clear()
     this.bump()
   }
 
