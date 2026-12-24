@@ -92,6 +92,8 @@ jobs:
         run: npx vitest run tests/async-resource.test.ts --reporter=verbose
       - name: Stage 9 — call and microphone lifecycle tests
         run: npx vitest run tests/call-media-lifecycle.test.ts --reporter=verbose
+      - name: Call foreground service lifecycle tests
+        run: npx vitest run tests/call-service-lifecycle.test.ts --reporter=verbose
       - name: Stage 10 — peer admission and call signal authorization tests
         run: npx vitest run tests/peer-admission.test.ts tests/p2p-validation.test.ts --reporter=verbose
       - name: Stage 10C — incoming call replay and rate-limit tests
