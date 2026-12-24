@@ -122,12 +122,12 @@ public class KeepAliveService extends Service {
         try {
             ServiceCompat.startForeground(this, ID, n, type);
             running = true;
-            callMediaTypesActive = !callMediaRequested || ((type & (audio ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE : 0)) != 0
+            callMediaTypesReady = !callMediaRequested || ((type & (audio ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE : 0)) != 0
                 && (type & (video ? ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA : 0)) != 0);
             lastStartError = null;
         } catch (Exception e) {
             // Keep basic reachability where possible, but do not report call media types as active.
-            callMediaTypesActive = false;
+            callMediaTypesReady = false;
             lastStartError = describeError(e);
             try {
                 ServiceCompat.startForeground(this, ID, n, Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING : 0);
@@ -169,7 +169,7 @@ public class KeepAliveService extends Service {
     @Override
     public void onDestroy() {
         running = false;
-        callMediaTypesActive = false;
+        callMediaTypesReady = false;
         super.onDestroy();
     }
 
