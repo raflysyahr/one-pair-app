@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {getMedia, hasMedia, isMediaStorageWithinLimits, MAX_STORED_MEDIA_BYTES, MAX_STORED_MEDIA_ITEMS, putMedia} from '../src/lib/idb'
+import {cleanupOrphanedMedia, getMedia, hasMedia, idbPut, isMediaStorageWithinLimits, MAX_STORED_MEDIA_BYTES, MAX_STORED_MEDIA_ITEMS, putMedia} from '../src/lib/idb'
 
 describe('local media storage validation', () => {
   it('stores and reads valid media records', async () => {
@@ -49,6 +49,27 @@ describe('local media storage validation', () => {
     expect(await hasMedia('replace1')).toBe(true)
     expect(await record?.blob.text()).toBe('new-content')
     expect(record?.name).toBe('new.txt')
+  })
+
+  it('removes only expired unreferenced records with trusted storage timestamps', async () => {
+    const cutoff = Date.now() - 24 * 60 * 60 * 1000
+    await idbPut('media', 'orphanold', {blob: new Blob(['old'], {type: 'text/plain'}), mime: 'text/plain', storedAt: cutoff - 1000})
+    await idbPut('media', 'referold', {blob: new Blob(['ref'], {type: 'text/plain'}), mime: 'text/plain', storedAt: cutoff - 1000})
+    await idbPut('media', 'recent01', {blob: new Blob(['new'], {type: 'text/plain'}), mime: 'text/plain', storedAt: Date.now()})
+    await idbPut('media', 'legacy01', {blob: new Blob(['old legacy'], {type: 'text/plain'}), mime: 'text/plain'})
+
+    const removed = await cleanupOrphanedMedia(new Set(['referold']), cutoff)
+    expect(removed).toBe(1)
+    expect(await getMedia('orphanold')).toBeUndefined()
+    expect(await getMedia('referold')).toBeDefined()
+    expect(await getMedia('recent01')).toBeDefined()
+    expect(await getMedia('legacy01')).toBeDefined()
+  })
+
+  it('rejects invalid cleanup cutoffs without touching stored media', async () => {
+    await putMedia('cleanup1', new Blob(['keep'], {type: 'text/plain'}))
+    await expect(cleanupOrphanedMedia(new Set(), Number.NaN)).rejects.toThrow()
+    expect(await getMedia('cleanup1')).toBeDefined()
   })
 
   it('does not return corrupted records from IndexedDB', async () => {
