@@ -30,6 +30,7 @@ vi.mock('../src/lib/space', () => ({
 import {addPair, identity, type PairRecord} from '../src/lib/identity'
 import {getPinnedMediaReferences, hasMedia, pinMediaReferences, putMedia} from '../src/lib/idb'
 import {syncSpaces, unpairSpace} from '../src/lib/spaces'
+import {isPairDatabaseRetired} from '../src/lib/pair-database-retirement'
 
 const pair = (id: string): PairRecord => ({
   id,
@@ -43,6 +44,7 @@ const media = (id: string) => putMedia(id, new Blob([`media:${id}`], {type: 'tex
 
 beforeEach(() => {
   fixtures.clear()
+  localStorage.clear()
   identity.set({pairs: []})
   syncSpaces()
 })
@@ -61,6 +63,7 @@ describe('unpairSpace', () => {
     await createDatabase('onepair-unloaded-pair')
     expect(await databaseExists('onepair-unloaded-pair')).toBe(true)
     await unpairSpace('unloaded-pair')
+    expect(isPairDatabaseRetired('unloaded-pair')).toBe(true)
     expect(await databaseExists('onepair-unloaded-pair')).toBe(false)
   })
 
@@ -105,6 +108,7 @@ describe('unpairSpace', () => {
     await expect(unpairSpace('pair-fail')).rejects.toThrow('database is blocked')
 
     expect(identity.get().pairs.map(item => item.id)).toContain('pair-fail')
+    expect(isPairDatabaseRetired('pair-fail')).toBe(false)
     expect(await hasMedia('mediafail')).toBe(true)
   })
 
