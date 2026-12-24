@@ -1,4 +1,5 @@
 import {isNative, withSystemUi} from './platform'
+import {withLocationFallback} from './location-fallback'
 import type {Space} from './space'
 import {createStore} from './store'
 import {haversineKm} from './util'
@@ -16,15 +17,29 @@ export const getPosition = async (): Promise<Fix> => {
 const getPositionRaw = async (): Promise<Fix> => {
   if (isNative) {
     const {Geolocation} = await import('@capacitor/geolocation')
-    const p = await Geolocation.getCurrentPosition({enableHighAccuracy: true, timeout: 15000})
-    return {lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy}
+    const permission = await Geolocation.checkPermissions()
+    if (permission.location !== 'granted' && permission.coarseLocation !== 'granted') {
+      await Geolocation.requestPermissions()
+    }
+    const read = async (options: {enableHighAccuracy: boolean; timeout: number; maximumAge: number}) => {
+      const p = await Geolocation.getCurrentPosition(options)
+      return {lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy}
+    }
+    return withLocationFallback(
+      () => read({enableHighAccuracy: true, timeout: 12000, maximumAge: 10000}),
+      () => read({enableHighAccuracy: false, timeout: 20000, maximumAge: 60000})
+    )
   }
-  return new Promise((res, rej) =>
+  const read = (options: PositionOptions) => new Promise<Fix>((res, rej) =>
     navigator.geolocation.getCurrentPosition(
       p => res({lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy}),
       rej,
-      {enableHighAccuracy: true, timeout: 15000}
+      options
     )
+  )
+  return withLocationFallback(
+    () => read({enableHighAccuracy: true, timeout: 12000, maximumAge: 10000}),
+    () => read({enableHighAccuracy: false, timeout: 20000, maximumAge: 60000})
   )
 }
 
