@@ -2,6 +2,7 @@ import {createStore} from './store'
 import {nativeBridge} from './native'
 import {decodeIdentityStorage, encodeIdentityStorage} from './identity-storage'
 import {randomCode, uid} from './util'
+import {restorePairDatabase} from './pair-database-retirement'
 
 export type Mode = 'friends' | 'couple'
 export type Profile = {name: string; emoji: string; avatar?: string}
@@ -89,7 +90,10 @@ export const prepareIdentityStorage = async () => {
 }
 
 export const regenerateCode = () => identity.set({code: randomCode()})
-export const addPair = (p: PairRecord) =>
+export const addPair = (p: PairRecord) => {
+  // A deliberate new pairing may reuse an ID only after clearing its old tombstone.
+  restorePairDatabase(p.id)
   identity.set(s => ({pairs: [...s.pairs.filter(x => x.id !== p.id), p]}))
+}
 export const removePair = (id: string) =>
   identity.set(s => ({pairs: s.pairs.filter(p => p.id !== id)}))
