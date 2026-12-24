@@ -16,7 +16,8 @@ export const isPairDatabaseRetired = (pairId: string) => {
   try {
     return localStorage.getItem(keyFor(pairId)) === '1'
   } catch {
-    return false
+    // If the retirement state cannot be read, fail closed and do not reopen data.
+    return true
   }
 }
 
