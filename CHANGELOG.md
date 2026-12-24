@@ -7,6 +7,9 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 ## [Unreleased]
 
 ### Security
+- Propagate pair-retirement tombstones through same-origin storage events so other tabs immediately tear down stale active spaces and release their database connections; tombstone removal alone never reopens a pair.
+
+### Security
 - Persist per-pair retirement tombstones before unpairing, prevent stale tabs from reopening deleted pair databases, and restore availability if deletion fails. Explicit re-pairing clears the tombstone; unavailable retirement state fails closed.
 
 ### Security
