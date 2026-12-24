@@ -2,6 +2,7 @@ import {useSyncExternalStore} from 'react'
 import {identity, removePair, type PairRecord} from './identity'
 import {settings} from './settings'
 import {deleteSpaceDatabase, Space} from './space'
+import {releaseMediaReferencesForDeletedPair} from './idb'
 import {createStore} from './store'
 
 const spaces = new Map<string, Space>()
@@ -77,8 +78,11 @@ export const unpairSpace = async (id: string) => {
   if (target) await target.destroy(true)
   else await deleteSpaceDatabase(id)
 
-  // Shared media is retained. Other tabs or unloaded pair databases may still
-  // reference the same IDs; reclaiming blobs requires a global reference index.
+  // The pair database is now confirmed deleted. Its historical pins can be
+  // released, but blobs remain untouched because another unloaded pair database
+  // may still reference the same IDs. Index failure is safe: stale pins leak
+  // space in the index but cannot cause media loss.
+  await releaseMediaReferencesForDeletedPair(id).catch(() => {})
 
   // This updates identity only after local deletion has succeeded.
   removePair(id)
