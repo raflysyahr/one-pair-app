@@ -120,11 +120,53 @@ export const pinMediaReferences = async (pairId: string, mediaIds: readonly stri
   })
 }
 
-/** Return the union of every reference ever observed on this origin. */
+/** Return the union of every currently retained reference on this origin. */
 export const getPinnedMediaReferences = async () => {
   const value = await idbGet<unknown>('kv', MEDIA_REFERENCE_INDEX_KEY)
   const index = parseMediaReferenceIndex(value)
   return new Set(Object.values(index.pairs).flat())
+}
+
+/**
+ * Release one pair's historical pins only after its persisted Yjs database has
+ * been successfully deleted. A failed/blocked database deletion must never
+ * reach this function. This updates only the index; it deliberately does not
+ * delete media blobs because another unloaded pair database may still refer to
+ * the same media ID.
+ */
+export const releaseMediaReferencesForDeletedPair = async (pairId: string) => {
+  if (!isValidPairReferenceId(pairId)) throw new Error('Invalid pair reference ID')
+  const database = await db()
+  let released: string[] = []
+  await new Promise<void>((resolve, reject) => {
+    const transaction = database.transaction('kv', 'readwrite')
+    const store = transaction.objectStore('kv')
+    let indexError: Error | null = null
+    const request = store.get(MEDIA_REFERENCE_INDEX_KEY)
+    request.onerror = () => {
+      indexError = request.error ?? new Error('Could not read media reference index')
+      try { transaction.abort() } catch {}
+    }
+    request.onsuccess = () => {
+      try {
+        const index = parseMediaReferenceIndex(request.result)
+        if (!Object.prototype.hasOwnProperty.call(index.pairs, pairId)) return
+        released = [...index.pairs[pairId]]
+        const pairs = {...index.pairs}
+        delete pairs[pairId]
+        store.put({version: 1, pairs} satisfies MediaReferenceIndex, MEDIA_REFERENCE_INDEX_KEY)
+      } catch (error) {
+        indexError = error instanceof Error ? error : new Error('Could not release media references')
+        try { transaction.abort() } catch {}
+      }
+    }
+    transaction.oncomplete = () => resolve()
+    transaction.onerror = () => {
+      if (!indexError) indexError = transaction.error ?? new Error('Could not release media references')
+    }
+    transaction.onabort = () => reject(indexError ?? transaction.error ?? new Error('Media reference release aborted'))
+  })
+  return released
 }
 
 const urlCache = new Map<string, string>()
