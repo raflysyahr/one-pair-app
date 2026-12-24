@@ -7,6 +7,9 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 ## [Unreleased]
 
 ### Security
+- Serialize pair IndexedDB database opening and deletion across same-origin tabs with Web Locks where supported; retain IndexedDB's blocked-delete failure behavior as a safe fallback.
+
+### Security
 - Drain queued Yjs media-reference index writes before deleting a pair database, so a just-observed reference cannot race with the subsequent safe pin-release step.
 
 ### Security
