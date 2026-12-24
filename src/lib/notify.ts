@@ -88,6 +88,7 @@ export const scheduleNotifications = async (items: {at: Date; title: string; bod
         title: n.title,
         body: n.body,
         schedule: {at: n.at, allowWhileIdle: true},
+        isExactNotification: false, // Nudge timing is best-effort; do not request special exact-alarm access.
         channelId: 'nudges',
         smallIcon: 'ic_stat_heart',
         iconColor: '#E8577E',
