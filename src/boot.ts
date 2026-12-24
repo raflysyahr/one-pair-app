@@ -124,7 +124,7 @@ export const bootstrap = () => {
       const want = settings.get().keepAlive && identity.get().pairs.length > 0
       const inCall = allSpaces().some(s => s.call.state.phase === 'active')
       if (inCall) return
-      ;(want ? bridge.startKeepAlive() : bridge.stopKeepAlive()).catch(() => {})
+      ;(want ? bridge.startKeepAlive({preserveCallMedia: true}) : bridge.stopKeepAlive()).catch(() => {})
     }
     syncKeepAlive()
     settings.subscribe(syncKeepAlive)
