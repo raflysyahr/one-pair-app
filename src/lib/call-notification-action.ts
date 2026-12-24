@@ -7,21 +7,22 @@ const ACTION_TTL_MS = 20_000
  * ring signal. Keep it briefly and consume it only once an incoming call exists.
  */
 export class PendingCallNotificationAction {
-  private pending: {action: CallNotificationAction; expiresAt: number} | null = null
+  private pending = new Map<string, {action: CallNotificationAction; expiresAt: number}>()
 
-  queue(action: CallNotificationAction, now = Date.now()) {
-    this.pending = {action, expiresAt: now + ACTION_TTL_MS}
+  queue(pairId: string, action: CallNotificationAction, now = Date.now()) {
+    if (!pairId) return
+    this.pending.set(pairId, {action, expiresAt: now + ACTION_TTL_MS})
   }
 
-  take(phase: string, now = Date.now()): CallNotificationAction | null {
-    if (!this.pending) return null
-    if (now > this.pending.expiresAt) {
-      this.pending = null
+  take(pairId: string, phase: string, now = Date.now()): CallNotificationAction | null {
+    const item = this.pending.get(pairId)
+    if (!item) return null
+    if (now > item.expiresAt) {
+      this.pending.delete(pairId)
       return null
     }
     if (phase !== 'incoming') return null
-    const action = this.pending.action
-    this.pending = null
-    return action
+    this.pending.delete(pairId)
+    return item.action
   }
 }
