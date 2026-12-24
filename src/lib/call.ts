@@ -69,7 +69,7 @@ export class CallController {
 
   private showCallNotification() {
     const name = this.space.peerProfile().name
-    if (nativeBridge) nativeBridge.showCall({name, video: this.state.video}).catch(() => notifyNow(name, 'Incoming call'))
+    if (nativeBridge) nativeBridge.showCall({name, video: this.state.video, pairId: this.space.pair.id}).catch(() => notifyNow(name, 'Incoming call'))
     else notifyNow(name, `${this.state.video ? '🎥 Video' : '📞 Voice'} call – open OnePair to answer`)
   }
 
