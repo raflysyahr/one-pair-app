@@ -102,6 +102,8 @@ jobs:
         run: npx vitest run tests/map-fit.test.ts --reporter=verbose
       - name: Location request fallback regression tests
         run: npx vitest run tests/location-fallback.test.ts --reporter=verbose
+      - name: Live location startup regression tests
+        run: npx vitest run tests/live-location-start.test.ts --reporter=verbose
       - name: Full regression test suite
         run: npx vitest run --reporter=dot
       - name: TypeScript typecheck
