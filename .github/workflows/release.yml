@@ -151,7 +151,9 @@ jobs:
           if grep -Fq "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" "$RUNNER_TEMP/onepair-apk-permissions.txt"; then
             echo "::error::REQUEST_IGNORE_BATTERY_OPTIMIZATIONS must not be present; OnePair uses the user-managed battery settings page."
             exit 1
-          fi          echo "Final APK permission manifest verified."
+          fi
+
+          echo "Final APK permission manifest verified."
 
       - name: Collect artifacts
         env:
