@@ -368,15 +368,15 @@ const Connection = () => {
         <div className="card" style={{marginTop: 14}}>
           <h3>Reachability</h3>
           <p className="tiny muted">
-            With no server, your phone receives messages and calls only while OnePair is running. Keep it running in the background (a small silent notification) and let it ignore battery optimisation so Android doesn't pause it. Swiping OnePair away from recent apps stops it until you open it again.
+            With no server, your phone receives messages and calls only while OnePair is running. Keep it running in the background (a small silent notification) and you can manually allow unrestricted battery use in Android settings to reduce background delays. OnePair does not request a direct battery-optimization exemption. Swiping OnePair away from recent apps stops it until you open it again.
           </p>
           <Row title="Stay reachable in background" sub={battery?.serviceRunning ? 'Running' : 'Off'}>
             <Switch checked={s.keepAlive} onChange={keepAlive => settings.set({keepAlive})} />
           </Row>
-          <Row title="Unrestricted battery" sub={battery?.unrestricted ? 'Allowed ✓' : 'Recommended so calls ring when the screen is off'}>
+          <Row title="Battery optimization" sub={battery?.unrestricted ? 'Unrestricted ✓' : 'May delay background messages and calls'}>
             {!battery?.unrestricted && (
-              <button className="btn sm" onClick={() => nativeBridge!.requestBatteryExemption()}>
-                Allow
+              <button className="btn sm" onClick={() => nativeBridge!.openBatteryOptimizationSettings().catch(() => toast({title: 'Could not open battery settings'}))}>
+                Open settings
               </button>
             )}
           </Row>
