@@ -3,6 +3,7 @@ import {IndexeddbPersistence} from 'y-indexeddb'
 import {joinRoom, type Room, type MessageAction} from 'trystero'
 import {hkdf, hkdfHex, hmacHex, timingSafeEqual} from './crypto'
 import {identity, type PairRecord, type Profile} from './identity'
+import {normalizeProfile} from './profile-validation'
 import {iceServers} from './settings'
 import {getMedia, hasMedia, pinMediaReferences, putMedia} from './idb'
 import {isValidYjsStateVector, isValidYjsUpdate} from './backup-validation'
@@ -660,15 +661,15 @@ export class Space {
   }
 
   myProfile() {
-    return this.profiles.get(this.me) ?? {...identity.get().profile, ts: 0}
+    return {...normalizeProfile(this.profiles.get(this.me), normalizeProfile(identity.get().profile)), ts: this.profiles.get(this.me)?.ts ?? 0}
   }
 
   peerProfile(): Profile {
-    return this.profiles.get(this.peer) ?? {name: this.pair.peerName || 'Partner', emoji: '💫'}
+    return normalizeProfile(this.profiles.get(this.peer), {name: this.pair.peerName || 'Partner', emoji: '💫'})
   }
 
   publishProfile(p: Profile) {
-    this.profiles.set(this.me, {...p, ts: Date.now()})
+    this.profiles.set(this.me, {...normalizeProfile(p, normalizeProfile(identity.get().profile)), ts: Date.now()})
   }
 
   /** Full encrypted-at-rest-agnostic backup of the shared document. */
