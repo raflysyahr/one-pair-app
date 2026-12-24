@@ -11,6 +11,7 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 - Remove the direct battery-optimization exemption permission and open Android battery settings for manual user configuration instead; background reachability status remains available without requesting the special exemption.
 
 ### Fixed
+- Start the microphone/camera foreground-service types as soon as an outgoing call acquires media, before the user can background the app while waiting for the peer to answer; restore the normal reachability service when that outgoing call ends. Upgrade the service when an active audio call enables video.
 - Hide the floating bottom tab navigation while Chat is open, add a direct Back to Home control in the chat header, and keep the message composer above Android gesture-navigation insets.
 - Publish an initial GPS/network location fix before enabling live sharing, then continue tracking with watch-position updates and retry location acquisition after watcher errors so the partner receives an immediate map pin and distance can be calculated.
 - Retry one-time location sharing with a network-friendly, lower-accuracy request when high-accuracy GPS times out; request location permission when needed and do not retry permission denials.
