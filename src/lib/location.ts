@@ -1,5 +1,6 @@
 import {isNative, withSystemUi} from './platform'
 import {withLocationFallback} from './location-fallback'
+import {publishInitialFix} from './live-location-start'
 import type {Space} from './space'
 import {createStore} from './store'
 import {haversineKm} from './util'
@@ -74,7 +75,7 @@ export const startLiveShare = async (space: Space) => {
   try {
     // Publish a first fix before reporting sharing as active. A watch callback is
     // not guaranteed to fire promptly on Android when GPS is cold or unavailable.
-    write(await getPosition())
+    await publishInitialFix(getPosition, write)
 
     if (isNative) {
       const {Geolocation} = await import('@capacitor/geolocation')
