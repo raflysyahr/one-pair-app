@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {cleanupOrphanedMedia, getMedia, hasMedia, idbPut, isMediaStorageWithinLimits, MAX_STORED_MEDIA_BYTES, MAX_STORED_MEDIA_ITEMS, putMedia} from '../src/lib/idb'
+import {countOrphanedMediaCandidates, getMedia, hasMedia, idbPut, isMediaStorageWithinLimits, MAX_STORED_MEDIA_BYTES, MAX_STORED_MEDIA_ITEMS, putMedia} from '../src/lib/idb'
 
 describe('local media storage validation', () => {
   it('stores and reads valid media records', async () => {
@@ -51,24 +51,24 @@ describe('local media storage validation', () => {
     expect(record?.name).toBe('new.txt')
   })
 
-  it('removes only expired unreferenced records with trusted storage timestamps', async () => {
+  it('audits expired orphan candidates without deleting potentially shared media', async () => {
     const cutoff = Date.now() - 24 * 60 * 60 * 1000
     await idbPut('media', 'orphanold', {blob: new Blob(['old'], {type: 'text/plain'}), mime: 'text/plain', storedAt: cutoff - 1000})
     await idbPut('media', 'referold', {blob: new Blob(['ref'], {type: 'text/plain'}), mime: 'text/plain', storedAt: cutoff - 1000})
     await idbPut('media', 'recent01', {blob: new Blob(['new'], {type: 'text/plain'}), mime: 'text/plain', storedAt: Date.now()})
     await idbPut('media', 'legacy01', {blob: new Blob(['old legacy'], {type: 'text/plain'}), mime: 'text/plain'})
 
-    const removed = await cleanupOrphanedMedia(new Set(['referold']), cutoff)
-    expect(removed).toBe(1)
-    expect(await getMedia('orphanold')).toBeUndefined()
+    const candidates = await countOrphanedMediaCandidates(new Set(['referold']), cutoff)
+    expect(candidates).toBe(1)
+    expect(await getMedia('orphanold')).toBeDefined()
     expect(await getMedia('referold')).toBeDefined()
     expect(await getMedia('recent01')).toBeDefined()
     expect(await getMedia('legacy01')).toBeDefined()
   })
 
-  it('rejects invalid cleanup cutoffs without touching stored media', async () => {
+  it('rejects invalid media audit cutoffs without touching stored media', async () => {
     await putMedia('cleanup1', new Blob(['keep'], {type: 'text/plain'}))
-    await expect(cleanupOrphanedMedia(new Set(), Number.NaN)).rejects.toThrow()
+    await expect(countOrphanedMediaCandidates(new Set(), Number.NaN)).rejects.toThrow()
     expect(await getMedia('cleanup1')).toBeDefined()
   })
 
