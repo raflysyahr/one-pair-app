@@ -286,7 +286,7 @@ public class OnePairNativePlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("unrestricted", pm != null && pm.isIgnoringBatteryOptimizations(getContext().getPackageName()));
         r.put("serviceRunning", KeepAliveService.running);
-        r.put("callMediaTypesReady", KeepAliveService.callMediaTypesActive);
+        r.put("callMediaTypesReady", KeepAliveService.callMediaTypesReady);
         r.put("lastStartError", KeepAliveService.lastStartError);
         call.resolve(r);
     }
