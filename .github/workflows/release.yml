@@ -163,6 +163,11 @@ jobs:
             exit 1
           fi
 
+          if grep -Fq "android.permission.WAKE_LOCK" "$RUNNER_TEMP/onepair-apk-permissions.txt"; then
+            echo "::error::WAKE_LOCK is not required by OnePair or its notification scheduling path."
+            exit 1
+          fi
+
           echo "Final APK permission manifest verified."
 
       - name: Collect artifacts
