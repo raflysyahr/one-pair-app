@@ -122,7 +122,7 @@ export class Space {
       this.persistence = new IndexeddbPersistence(`onepair-${pair.id}`, this.doc)
       await this.persistence.whenSynced
     }).then(async () => {
-      if (this.destroyed) return
+      if (this.destroyed || isPairDatabaseRetired(pair.id)) return
       // A reference-index failure must never prevent the pair document from loading;
       // it only disables future reclamation, which remains globally disabled.
       await this.syncMediaReferences().catch(() => {})
