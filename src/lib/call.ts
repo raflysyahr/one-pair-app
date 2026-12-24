@@ -83,7 +83,7 @@ export class CallController {
           this.set({error: 'Android could not confirm microphone/camera background service access. Keep OnePair open during this call.'})
         }
       })
-    } else if (settings.get().keepAlive) nativeBridge.startKeepAlive().catch(() => {})
+    } else if (settings.get().keepAlive) nativeBridge.startKeepAlive({callAudio: false, callVideo: false}).catch(() => {})
     else nativeBridge.stopKeepAlive().catch(() => {})
   }
 
