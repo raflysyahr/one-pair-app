@@ -10,18 +10,17 @@ import {fmtAgo, haversineKm} from '../lib/util'
 import {isLocationPayload} from '../lib/p2p-validation'
 import {shouldRefitMap} from '../lib/map-fit'
 import type {Profile} from '../lib/identity'
+import {normalizeProfile} from '../lib/profile-validation'
 
-const pin = (profile: Profile) => {
-  // Profile data is synchronized from the paired device. Never interpolate it into HTML.
+const pin = (rawProfile: Profile) => {
+  // Profile data is synchronized from the paired device. Normalize it before rendering.
+  const profile = normalizeProfile(rawProfile)
   const root = document.createElement('div')
   root.className = 'map-pin'
 
-  const avatar = typeof profile?.avatar === 'string' ? profile.avatar.trim() : ''
-  const safeAvatar =
-    avatar.startsWith('https://') ||
-    /^data:image\/(png|jpeg|webp|gif);base64,/i.test(avatar)
+  const avatar = profile.avatar
 
-  if (safeAvatar) {
+  if (avatar) {
     const img = document.createElement('img')
     img.alt = ''
     img.referrerPolicy = 'no-referrer'
