@@ -121,6 +121,16 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace
 
+      - name: Report merged release manifest permission origins
+        if: always()
+        run: |
+          REPORT="android/app/build/outputs/logs/manifest-merger-release-report.txt"
+          if [ -f "$REPORT" ]; then
+            grep -n -B 2 -A 4 -E 'uses-permission|WAKE_LOCK|USE_FINGERPRINT|FOREGROUND_SERVICE|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|CAMERA|RECORD_AUDIO' "$REPORT" || true
+          else
+            echo "Manifest merger report not found at $REPORT"
+            find android/app/build/outputs -type f -iname '*manifest*report*' -print || true
+          fi
       - name: Verify APK release signature
         run: |
           set -euo pipefail
