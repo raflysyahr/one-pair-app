@@ -2,12 +2,14 @@ import {useSyncExternalStore} from 'react'
 import {identity, removePair, type PairRecord} from './identity'
 import {settings} from './settings'
 import {deleteSpaceDatabase, Space} from './space'
-import {deleteMedia} from './idb'
+import {cleanupOrphanedMedia, deleteMedia} from './idb'
 import {createStore} from './store'
 
 const spaces = new Map<string, Space>()
 const registry = createStore({ids: [] as string[]})
 const hooks = new Set<(s: Space) => void>()
+let mediaCleanupPromise: Promise<void> | null = null
+const MEDIA_ORPHAN_GRACE_MS = 24 * 60 * 60 * 1000
 
 /** Register a hook run once for every space (notifications, nudges, …). */
 export const onSpaceCreated = (f: (s: Space) => void) => {
@@ -45,6 +47,21 @@ export const syncSpaces = () => {
       s.destroy()
     }
   }
+  // Run a conservative sweep only after every local pair document has hydrated.
+  // A 24-hour grace period protects media written just before its Yjs reference.
+  if (!mediaCleanupPromise) {
+    const pending = Promise.all([...spaces.values()].map(s => s.ready)).then(async () => {
+      const referenced = new Set<string>()
+      for (const space of spaces.values()) space.referencedMediaIds().forEach(id => referenced.add(id))
+      await cleanupOrphanedMedia(referenced, Date.now() - MEDIA_ORPHAN_GRACE_MS)
+    }).catch(() => {
+      // Cleanup is best-effort; storage failures must never block pairing startup.
+    }).finally(() => {
+      if (mediaCleanupPromise === pending) mediaCleanupPromise = null
+    })
+    mediaCleanupPromise = pending
+  }
+
   const ids = pairs.map(p => p.id)
   registry.set({ids})
   if (!ids.includes(settings.get().activePairId)) settings.set({activePairId: ids[0] ?? ''})
