@@ -7,6 +7,7 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 ## [Unreleased]
 
 ### Fixed
+- Prevent the guest pairing session from resetting when the host leaves the rendezvous room after sending `welcome`, allowing the guest to finish decrypting and persisting the pair.
 - Refit the live-location map when the set of sharing participants changes, so a newly visible second pin is brought into view without repeatedly moving the map on GPS updates.
 
 ### Security
