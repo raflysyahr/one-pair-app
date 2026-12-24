@@ -9,7 +9,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.IBinder;
+import android.os.ResultReceiver;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
@@ -27,6 +29,7 @@ public class KeepAliveService extends Service {
     static final int CLOSED_ID = 4243;
     static final String EXTRA_CALL_AUDIO = "callAudio";
     static final String EXTRA_CALL_VIDEO = "callVideo";
+    static final String EXTRA_START_RESULT_RECEIVER = "startResultReceiver";
 
     static volatile boolean running = false;
     /** True when call-media foreground-service requirements are satisfied for the current Android version. */
@@ -34,10 +37,11 @@ public class KeepAliveService extends Service {
     /** Last foreground promotion error, retained for diagnostics until the next successful promotion. */
     static volatile String lastStartError = null;
 
-    public static void start(Context ctx, boolean callAudio, boolean callVideo) {
+    public static void start(Context ctx, boolean callAudio, boolean callVideo, ResultReceiver resultReceiver) {
         Intent i = new Intent(ctx, KeepAliveService.class);
         i.putExtra(EXTRA_CALL_AUDIO, callAudio);
         i.putExtra(EXTRA_CALL_VIDEO, callVideo);
+        i.putExtra(EXTRA_START_RESULT_RECEIVER, resultReceiver);
         ContextCompat.startForegroundService(ctx, i);
     }
 
@@ -138,7 +142,24 @@ public class KeepAliveService extends Service {
                 stopSelf();
             }
         }
+        reportStartResult(intent);
         return START_STICKY;
+    }
+
+    private void reportStartResult(Intent intent) {
+        if (intent == null) return;
+        ResultReceiver receiver;
+        if (Build.VERSION.SDK_INT >= 33) {
+            receiver = intent.getParcelableExtra(EXTRA_START_RESULT_RECEIVER, ResultReceiver.class);
+        } else {
+            receiver = (ResultReceiver) intent.getParcelableExtra(EXTRA_START_RESULT_RECEIVER);
+        }
+        if (receiver == null) return;
+        Bundle result = new Bundle();
+        result.putBoolean("serviceRunning", running);
+        result.putBoolean("callMediaTypesReady", callMediaTypesReady);
+        result.putString("lastStartError", lastStartError);
+        receiver.send(running ? 1 : 0, result);
     }
 
     private static String describeError(Exception error) {
