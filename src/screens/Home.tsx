@@ -121,8 +121,8 @@ const ReachabilityCard = () => {
         <div className="small muted">Let OnePair run unrestricted so calls ring even when your screen is off.</div>
       </div>
       <div className="col" style={{gap: 4, alignItems: 'flex-end'}}>
-        <button className="btn sm" onClick={() => nativeBridge!.requestBatteryExemption()}>
-          Allow
+        <button className="btn sm" onClick={() => nativeBridge!.openBatteryOptimizationSettings()}>
+          Open settings
         </button>
         <button className="tiny muted" onClick={() => (localStorage.setItem('onepair.reachDismissed', '1'), setShow(false))}>
           Not now
