@@ -9,6 +9,7 @@ import {isValidYjsStateVector, isValidYjsUpdate} from './backup-validation'
 import {fromB64, todayKey, toHex, uid} from './util'
 import {CallController} from './call'
 import {ConnectionEpoch} from './connection-lifecycle'
+import {withPairDatabaseLock} from './pair-database-lock'
 import {ReconnectBackoff} from './reconnect-backoff'
 import {PeerAdmission} from './peer-admission'
 import {P2PSessionGuard} from './session-authorization'
@@ -35,14 +36,14 @@ export const APP_ID = 'onepair-p2p-v1'
 
 export type ConnState = 'offline' | 'searching' | 'online'
 
-/** Delete one pair's persisted Yjs document, even when no Space instance is loaded. */
+/** Delete one pair's persisted Yjs document under the cross-tab database lock. */
 export const deleteSpaceDatabase = (pairId: string) =>
-  new Promise<void>((resolve, reject) => {
+  withPairDatabaseLock(pairId, () => new Promise<void>((resolve, reject) => {
     const req = indexedDB.deleteDatabase(`onepair-${pairId}`)
     req.onsuccess = () => resolve()
     req.onerror = () => reject(req.error ?? new Error('Could not delete local space database'))
     req.onblocked = () => reject(new Error('Local space database is still in use. Close other OnePair tabs and try again.'))
-  })
+  }))
 
 type Listener = () => void
 type IncomingListener = (m: Msg) => void
@@ -50,7 +51,7 @@ type IncomingListener = (m: Msg) => void
 export class Space {
   pair: PairRecord
   readonly doc = new Y.Doc()
-  readonly persistence: IndexeddbPersistence
+  readonly persistence!: IndexeddbPersistence
   readonly ready: Promise<void>
   readonly call: CallController
 
@@ -114,8 +115,13 @@ export class Space {
   constructor(pair: PairRecord) {
     this.pair = pair
     this.secret = fromB64(pair.secret)
-    this.persistence = new IndexeddbPersistence(`onepair-${pair.id}`, this.doc)
-    this.ready = this.persistence.whenSynced.then(async () => {
+    this.ready = withPairDatabaseLock(pair.id, async () => {
+      // Opening and deleting the same pair database are serialized across tabs.
+      if (this.destroyed) return
+      this.persistence = new IndexeddbPersistence(`onepair-${pair.id}`, this.doc)
+      await this.persistence.whenSynced
+    }).then(async () => {
+      if (this.destroyed) return
       // A reference-index failure must never prevent the pair document from loading;
       // it only disables future reclamation, which remains globally disabled.
       await this.syncMediaReferences().catch(() => {})
@@ -683,7 +689,10 @@ export class Space {
         clearTimeout(this.typingTimer)
         clearTimeout(this.needTimer)
         await this.disconnect()
-        await this.persistence.destroy()
+        // Wait for any in-progress cross-tab-serialized database open to finish
+        // before closing persistence and optionally deleting the database.
+        await this.ready.catch(() => {})
+        if (this.persistence) await this.persistence.destroy()
         this.doc.destroy()
       }
 
