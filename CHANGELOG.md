@@ -1,5 +1,6 @@
 # Changelog
 
+- Queue incoming-call notification Answer/Decline actions briefly when the app is reconnecting, then apply them once the matching incoming-call state is available. Expire stale actions after 20 seconds.
 All notable changes to OnePair are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
