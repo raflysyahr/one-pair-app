@@ -58,7 +58,7 @@ jobs:
         run: npx vitest run tests/p2p-media-transfer-gate.test.ts --reporter=verbose
       - name: Stage 11R — P2P media storage quota and persistence integrity tests
         run: npx vitest run tests/media-storage.test.ts --reporter=verbose
-      - name: Stage 11S — P2P media orphan cleanup and recovery tests
+      - name: Stage 11S — P2P media orphan audit and recovery safety tests
         run: npx vitest run tests/media-storage.test.ts --reporter=verbose
       - name: Stage 11T — P2P media reference integrity and deletion safety tests
         run: npx vitest run tests/media-storage.test.ts tests/unpair-space.test.ts --reporter=verbose
