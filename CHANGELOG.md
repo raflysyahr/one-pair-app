@@ -7,6 +7,7 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 ## [Unreleased]
 
 ### Security
+- Exclude the unused `WAKE_LOCK` permission from the merged APK; scheduled notifications continue using `AlarmManager` wake-up alarms, with wake-lock handling managed by Android.
 - Remove the direct battery-optimization exemption permission and open Android battery settings for manual user configuration instead; background reachability status remains available without requesting the special exemption.
 
 ### Fixed
