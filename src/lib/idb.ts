@@ -31,6 +31,17 @@ export const idbKeys = (store: StoreName) => tx<IDBValidKey[]>(store, 'readonly'
 
 export type MediaRecord = {blob: Blob; mime: string; name?: string}
 
+// Keep media storage bounded even when the browser's origin quota is much larger.
+export const MAX_STORED_MEDIA_BYTES = 512 * 1024 * 1024
+export const MAX_STORED_MEDIA_ITEMS = 5000
+
+export const isMediaStorageWithinLimits = (currentBytes: number, currentItems: number, incomingBytes: number) =>
+  Number.isSafeInteger(currentBytes) && currentBytes >= 0 &&
+  Number.isSafeInteger(currentItems) && currentItems >= 0 &&
+  Number.isSafeInteger(incomingBytes) && incomingBytes > 0 &&
+  currentBytes + incomingBytes <= MAX_STORED_MEDIA_BYTES &&
+  currentItems + 1 <= MAX_STORED_MEDIA_ITEMS
+
 const urlCache = new Map<string, string>()
 const stored = new Set<(id: string) => void>()
 
@@ -71,14 +82,47 @@ export const putMedia = async (id: string, blob: Blob, name?: string, shouldStor
 
   await new Promise<void>((resolve, reject) => {
     const transaction = database.transaction('media', 'readwrite')
-    const request = transaction.objectStore('media').put(
-      {blob: storedBlob, mime, name} satisfies MediaRecord,
-      id
-    )
-    request.onerror = () => reject(request.error ?? new Error('Could not store media'))
+    const store = transaction.objectStore('media')
+    let storageError: Error | null = null
+    const cursorRequest = store.openCursor()
+
+    cursorRequest.onerror = () => {
+      storageError = cursorRequest.error ?? new Error('Could not inspect media storage')
+      try { transaction.abort() } catch {}
+    }
+    cursorRequest.onsuccess = () => {
+      const cursor = cursorRequest.result
+      if (cursor) {
+        // Replacing an existing ID does not consume an additional slot.
+        if (cursor.primaryKey !== id) {
+          const record = cursor.value as {blob?: unknown}
+          if (!(record?.blob instanceof Blob) || !Number.isSafeInteger(record.blob.size) || record.blob.size <= 0) {
+            storageError = new Error('Media storage contains an unreadable record; refusing an unsafe write')
+            try { transaction.abort() } catch {}
+            return
+          }
+          currentBytes += record.blob.size
+          currentItems++
+        }
+        cursor.continue()
+        return
+      }
+
+      if (!isMediaStorageWithinLimits(currentBytes, currentItems, storedBlob.size)) {
+        storageError = new Error('Media storage limit reached (512 MiB or 5,000 items)')
+        try { transaction.abort() } catch {}
+        return
+      }
+      store.put({blob: storedBlob, mime, name} satisfies MediaRecord, id)
+    }
+
+    let currentBytes = 0
+    let currentItems = 0
     transaction.oncomplete = () => resolve()
-    transaction.onerror = () => reject(transaction.error ?? new Error('Could not store media'))
-    transaction.onabort = () => reject(transaction.error ?? new Error('Media storage transaction aborted'))
+    transaction.onerror = () => {
+      if (!storageError) storageError = transaction.error ?? new Error('Could not store media')
+    }
+    transaction.onabort = () => reject(storageError ?? transaction.error ?? new Error('Media storage transaction aborted'))
   })
   stored.forEach(f => f(id))
   return true
