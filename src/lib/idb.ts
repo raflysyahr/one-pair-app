@@ -150,7 +150,7 @@ export const countOrphanedMediaCandidates = async (referencedIds: ReadonlySet<st
   for (const id of keys) {
     if (!isMediaId(id) || referencedIds.has(id)) continue
     const record = await idbGet<unknown>('media', id) as {storedAt?: unknown} | undefined
-    if (Number.isSafeInteger(record?.storedAt) && (record!.storedAt as number) > 0 && (record!.storedAt as number) <= olderThan) candidates++
+    if (typeof record?.storedAt === 'number' && Number.isSafeInteger(record.storedAt) && record.storedAt > 0 && record.storedAt <= olderThan) candidates++
   }
   return candidates
 }
