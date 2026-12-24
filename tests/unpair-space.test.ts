@@ -64,7 +64,7 @@ describe('unpairSpace', () => {
     expect(await databaseExists('onepair-unloaded-pair')).toBe(false)
   })
 
-  it('deletes unshared media but preserves media referenced by another pair', async () => {
+  it('retains all media on unpair because cross-tab references cannot be proven', async () => {
     fixtures.set('pair-a', {mediaIds: ['mediaprivate', 'mediashared'], destroy: vi.fn()})
     fixtures.set('pair-b', {mediaIds: ['mediashared'], destroy: vi.fn()})
     await media('mediaprivate')
@@ -77,7 +77,7 @@ describe('unpairSpace', () => {
     await unpairSpace('pair-a')
 
     expect(identity.get().pairs.map(item => item.id)).toEqual(['pair-b'])
-    expect(await hasMedia('mediaprivate')).toBe(false)
+    expect(await hasMedia('mediaprivate')).toBe(true)
     expect(await hasMedia('mediashared')).toBe(true)
     expect(fixtures.get('pair-a')?.destroy).toHaveBeenCalledWith(true)
   })
@@ -95,7 +95,7 @@ describe('unpairSpace', () => {
     expect(await hasMedia('mediafail')).toBe(true)
   })
 
-  it('does not alter another pair or its media when unpairing one pair', async () => {
+  it('retains unpaired space media and leaves other pair media untouched', async () => {
     fixtures.set('pair-one', {mediaIds: ['mediaone'], destroy: vi.fn()})
     fixtures.set('pair-two', {mediaIds: ['mediatwo'], destroy: vi.fn()})
     await Promise.all([media('mediaone'), media('mediatwo')])
@@ -106,7 +106,7 @@ describe('unpairSpace', () => {
     await unpairSpace('pair-one')
 
     expect(identity.get().pairs.map(item => item.id)).toEqual(['pair-two'])
-    expect(await hasMedia('mediaone')).toBe(false)
+    expect(await hasMedia('mediaone')).toBe(true)
     expect(await hasMedia('mediatwo')).toBe(true)
     expect(fixtures.get('pair-two')?.destroy).not.toHaveBeenCalled()
   })
