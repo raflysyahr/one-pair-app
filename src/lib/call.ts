@@ -1,6 +1,7 @@
 import type {Space} from './space'
 import {identity} from './identity'
 import {CallSignalGuard} from './call-signal-guard'
+import {needsCallMediaForegroundService} from './call-service-lifecycle'
 import {nativeBridge} from './native'
 import {notifyNow, pingPartner} from './notify'
 import {isAppHidden, onAppVisibility, withSystemUi} from './platform'
@@ -111,6 +112,8 @@ export class CallController {
       }
       const id = uid()
       this.set({...IDLE, phase: 'outgoing', id, video, outgoing: true, local})
+      // Promote while the user is still in the foreground: outgoing calls already hold mic/camera while ringing.
+      this.setServiceForCall(true)
       this.space.sendCallSignal({t: 'ring', id, video})
       startRing(true)
       this.ringTimeout = setTimeout(() => {
@@ -241,6 +244,7 @@ export class CallController {
       local.addTrack(track)
       this.space.rtc()?.addTrack(track, local)
       this.set({video: true, camOff: false, local: new MediaStream(local.getTracks())})
+      this.setServiceForCall(true)
     } catch {
       /* camera denied */
     }
@@ -272,7 +276,6 @@ export class CallController {
         clearTimeout(this.ringTimeout)
         stopRing()
         this.set({phase: 'active', startedAt: Date.now()})
-        this.setServiceForCall(true)
         if (this.state.local) this.space.rtc()?.addStream(this.state.local)
         break
       case 'decline':
@@ -318,7 +321,7 @@ export class CallController {
     stopRing()
     nativeBridge?.cancelCall()
     const s = this.state
-    if (s.phase === 'active') this.setServiceForCall(false)
+    if (needsCallMediaForegroundService(s.phase)) this.setServiceForCall(false)
     // Missed incoming call while away → leave a normal notification behind.
     if (s.phase === 'incoming' && isAppHidden()) notifyNow(this.space.peerProfile().name, `Missed ${s.video ? 'video' : 'voice'} call`, {pairId: this.space.pair.id, tab: 'chat'})
     if (s.local) {
