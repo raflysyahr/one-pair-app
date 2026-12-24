@@ -4,6 +4,7 @@ import {settings} from './settings'
 import {deleteSpaceDatabase, Space} from './space'
 import {releaseMediaReferencesForDeletedPair} from './idb'
 import {createStore} from './store'
+import {isPairDatabaseRetired, retirePairDatabase, restorePairDatabase} from './pair-database-retirement'
 
 const spaces = new Map<string, Space>()
 const registry = createStore({ids: [] as string[]})
@@ -16,6 +17,7 @@ export const onSpaceCreated = (f: (s: Space) => void) => {
 }
 
 const ensure = (p: PairRecord) => {
+  if (isPairDatabaseRetired(p.id)) return null
   let s = spaces.get(p.id)
   if (!s) {
     s = new Space(p)
@@ -37,10 +39,10 @@ export const syncSpaces = () => {
   const pairs = identity.get().pairs
   pairs.forEach(p => {
     const s = ensure(p)
-    if (s.pair.peerDevice !== p.peerDevice) s.updatePair(p)
+    if (s && s.pair.peerDevice !== p.peerDevice) s.updatePair(p)
   })
   for (const [id, s] of spaces) {
-    if (!pairs.some(p => p.id === id)) {
+    if (isPairDatabaseRetired(id) || !pairs.some(p => p.id === id)) {
       spaces.delete(id)
       s.destroy()
     }
@@ -48,7 +50,7 @@ export const syncSpaces = () => {
   // Media cleanup is intentionally disabled: Yjs references may change in
   // another tab, so a local snapshot cannot prove that a blob is unreferenced.
 
-  const ids = pairs.map(p => p.id)
+  const ids = pairs.filter(p => !isPairDatabaseRetired(p.id)).map(p => p.id)
   registry.set({ids})
   if (!ids.includes(settings.get().activePairId)) settings.set({activePairId: ids[0] ?? ''})
 }
@@ -73,18 +75,23 @@ export const getSpace = (id: string) => spaces.get(id) ?? null
  * no remaining local space references it.
  */
 export const unpairSpace = async (id: string) => {
-  const target = spaces.get(id)
-  // Close persistence/network handles and delete this pair's Yjs database first.
-  if (target) await target.destroy(true)
-  else await deleteSpaceDatabase(id)
+  // Persist the tombstone before teardown so a stale tab cannot reopen this DB
+  // after deletion. Failed deletion restores availability and keeps the pair.
+  retirePairDatabase(id)
+  try {
+    const target = spaces.get(id)
+    if (target) await target.destroy(true)
+    else await deleteSpaceDatabase(id)
+  } catch (error) {
+    restorePairDatabase(id)
+    throw error
+  }
 
   // The pair database is now confirmed deleted. Its historical pins can be
   // released, but blobs remain untouched because another unloaded pair database
   // may still reference the same IDs. Index failure is safe: stale pins leak
   // space in the index but cannot cause media loss.
   await releaseMediaReferencesForDeletedPair(id).catch(() => {})
-
-  // This updates identity only after local deletion has succeeded.
   removePair(id)
 }
 
