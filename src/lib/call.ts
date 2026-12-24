@@ -76,8 +76,14 @@ export class CallController {
   /** Keep mic/camera alive if the user leaves the app mid-call (Android foreground service types). */
   private setServiceForCall(active: boolean) {
     if (!nativeBridge) return
-    if (active) nativeBridge.startKeepAlive({callAudio: true, callVideo: this.state.video}).catch(() => {})
-    else if (settings.get().keepAlive) nativeBridge.startKeepAlive().catch(() => {})
+    if (active) {
+      const callId = this.state.id
+      nativeBridge.startKeepAlive({callAudio: true, callVideo: this.state.video}).catch(() => {
+        if (this.state.id === callId && needsCallMediaForegroundService(this.state.phase)) {
+          this.set({error: 'Android could not confirm microphone/camera background service access. Keep OnePair open during this call.'})
+        }
+      })
+    } else if (settings.get().keepAlive) nativeBridge.startKeepAlive().catch(() => {})
     else nativeBridge.stopKeepAlive().catch(() => {})
   }
 
