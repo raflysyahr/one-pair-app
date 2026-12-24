@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {getMedia, hasMedia, putMedia} from '../src/lib/idb'
+import {getMedia, hasMedia, isMediaStorageWithinLimits, MAX_STORED_MEDIA_BYTES, MAX_STORED_MEDIA_ITEMS, putMedia} from '../src/lib/idb'
 
 describe('local media storage validation', () => {
   it('stores and reads valid media records', async () => {
@@ -29,6 +29,26 @@ describe('local media storage validation', () => {
     const stored = await putMedia('currents', new Blob(['safe'], {type: 'text/plain'}), 'safe.txt', () => true)
     expect(stored).toBe(true)
     expect(await getMedia('currents')).toBeDefined()
+  })
+
+  it('enforces aggregate byte and item limits without overflow', () => {
+    expect(isMediaStorageWithinLimits(0, 0, 1)).toBe(true)
+    expect(isMediaStorageWithinLimits(MAX_STORED_MEDIA_BYTES - 1, 0, 1)).toBe(true)
+    expect(isMediaStorageWithinLimits(MAX_STORED_MEDIA_BYTES, 0, 1)).toBe(false)
+    expect(isMediaStorageWithinLimits(0, MAX_STORED_MEDIA_ITEMS - 1, 1)).toBe(true)
+    expect(isMediaStorageWithinLimits(0, MAX_STORED_MEDIA_ITEMS, 1)).toBe(false)
+    expect(isMediaStorageWithinLimits(-1, 0, 1)).toBe(false)
+    expect(isMediaStorageWithinLimits(Number.MAX_SAFE_INTEGER, 0, 1)).toBe(false)
+    expect(isMediaStorageWithinLimits(0, 0, Number.POSITIVE_INFINITY)).toBe(false)
+  })
+
+  it('replaces an existing media ID without counting it as an extra item', async () => {
+    await putMedia('replace1', new Blob(['old'], {type: 'text/plain'}), 'old.txt')
+    await putMedia('replace1', new Blob(['new-content'], {type: 'text/plain'}), 'new.txt')
+    const record = await getMedia('replace1')
+    expect(await hasMedia('replace1')).toBe(true)
+    expect(await record?.blob.text()).toBe('new-content')
+    expect(record?.name).toBe('new.txt')
   })
 
   it('does not return corrupted records from IndexedDB', async () => {
