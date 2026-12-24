@@ -4,7 +4,7 @@
  * starting parallel IndexedDB/Blob/ArrayBuffer work for the same item.
  */
 export class P2PMediaTransferGate {
-  private readonly active = new Set<string>()
+  private readonly active = new Map<string, symbol>()
 
   constructor(private readonly maxActive = 2) {}
 
@@ -16,14 +16,22 @@ export class P2PMediaTransferGate {
 
     const key = `${direction}:${id}`
     if (this.active.has(key) || this.active.size >= this.maxActive) return null
-    this.active.add(key)
+    const token = Symbol(key)
+    this.active.set(key, token)
 
     let released = false
     return () => {
       if (released) return
       released = true
-      this.active.delete(key)
+      // A cancelled job may finish after a new session has acquired the same key.
+      // Its late finally block must never release the newer job's reservation.
+      if (this.active.get(key) === token) this.active.delete(key)
     }
+  }
+
+  /** Invalidates all reservations owned by the current media session. */
+  cancelAll() {
+    this.active.clear()
   }
 
   snapshot() {
