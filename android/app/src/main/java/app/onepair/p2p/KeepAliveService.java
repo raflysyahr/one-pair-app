@@ -29,8 +29,8 @@ public class KeepAliveService extends Service {
     static final String EXTRA_CALL_VIDEO = "callVideo";
 
     static volatile boolean running = false;
-    /** True only when requested call media foreground-service types were accepted by Android. */
-    static volatile boolean callMediaTypesActive = false;
+    /** True when call-media foreground-service requirements are satisfied for the current Android version. */
+    static volatile boolean callMediaTypesReady = false;
     /** Last foreground promotion error, retained for diagnostics until the next successful promotion. */
     static volatile String lastStartError = null;
 
