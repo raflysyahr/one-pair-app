@@ -30,17 +30,21 @@ public class KeepAliveService extends Service {
     static final String EXTRA_CALL_AUDIO = "callAudio";
     static final String EXTRA_CALL_VIDEO = "callVideo";
     static final String EXTRA_START_RESULT_RECEIVER = "startResultReceiver";
+    static final String EXTRA_PRESERVE_CALL_MEDIA = "preserveCallMedia";
 
     static volatile boolean running = false;
     /** True when call-media foreground-service requirements are satisfied for the current Android version. */
     static volatile boolean callMediaTypesReady = false;
+    private static volatile boolean callAudioActive = false;
+    private static volatile boolean callVideoActive = false;
     /** Last foreground promotion error, retained for diagnostics until the next successful promotion. */
     static volatile String lastStartError = null;
 
-    public static void start(Context ctx, boolean callAudio, boolean callVideo, ResultReceiver resultReceiver) {
+    public static void start(Context ctx, boolean callAudio, boolean callVideo, boolean preserveCallMedia, ResultReceiver resultReceiver) {
         Intent i = new Intent(ctx, KeepAliveService.class);
         i.putExtra(EXTRA_CALL_AUDIO, callAudio);
         i.putExtra(EXTRA_CALL_VIDEO, callVideo);
+        i.putExtra(EXTRA_PRESERVE_CALL_MEDIA, preserveCallMedia);
         i.putExtra(EXTRA_START_RESULT_RECEIVER, resultReceiver);
         ContextCompat.startForegroundService(ctx, i);
     }
@@ -109,8 +113,13 @@ public class KeepAliveService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         ensureChannel(this);
-        boolean audio = intent != null && intent.getBooleanExtra(EXTRA_CALL_AUDIO, false);
-        boolean video = intent != null && intent.getBooleanExtra(EXTRA_CALL_VIDEO, false);
+        boolean requestedAudio = intent != null && intent.getBooleanExtra(EXTRA_CALL_AUDIO, false);
+        boolean requestedVideo = intent != null && intent.getBooleanExtra(EXTRA_CALL_VIDEO, false);
+        boolean preserveCallMedia = intent != null && intent.getBooleanExtra(EXTRA_PRESERVE_CALL_MEDIA, false);
+        boolean audio = requestedAudio || (preserveCallMedia && callAudioActive);
+        boolean video = requestedVideo || (preserveCallMedia && callVideoActive);
+        callAudioActive = audio;
+        callVideoActive = video;
         lastAudio = audio;
 
         Notification n = buildIdle(this, audio);
@@ -192,6 +201,8 @@ public class KeepAliveService extends Service {
     public void onDestroy() {
         running = false;
         callMediaTypesReady = false;
+        callAudioActive = false;
+        callVideoActive = false;
         super.onDestroy();
     }
 
