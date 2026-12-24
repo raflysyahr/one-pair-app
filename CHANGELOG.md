@@ -7,6 +7,9 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 ## [Unreleased]
 
 ### Security
+- Enforce an atomic 512 MiB and 5,000-item cap for persisted media; account for replacements correctly, reject unreadable existing records, and abort writes cleanly when the local storage budget is exhausted.
+
+### Security
 - Cancel all admitted media jobs when their owning peer session leaves or disconnects; clear stale progress/retry state and make late release callbacks unable to release a newer session's reservation.
 
 ### Security
