@@ -272,6 +272,7 @@ public class OnePairNativePlugin extends Plugin {
     public void startKeepAlive(PluginCall call) {
         boolean callAudio = Boolean.TRUE.equals(call.getBoolean("callAudio", false));
         boolean callVideo = Boolean.TRUE.equals(call.getBoolean("callVideo", false));
+        boolean preserveCallMedia = Boolean.TRUE.equals(call.getBoolean("preserveCallMedia", false));
         Handler handler = new Handler(Looper.getMainLooper());
         final boolean[] settled = {false};
         Runnable timeout = () -> {
@@ -298,7 +299,7 @@ public class OnePairNativePlugin extends Plugin {
             }
         };
         try {
-            KeepAliveService.start(getContext(), callAudio, callVideo, receiver);
+            KeepAliveService.start(getContext(), callAudio, callVideo, preserveCallMedia, receiver);
             handler.postDelayed(timeout, 5000);
         } catch (Exception e) {
             if (!settled[0]) {
