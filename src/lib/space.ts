@@ -4,7 +4,7 @@ import {joinRoom, type Room, type MessageAction} from 'trystero'
 import {hkdf, hkdfHex, hmacHex, timingSafeEqual} from './crypto'
 import {identity, type PairRecord, type Profile} from './identity'
 import {iceServers} from './settings'
-import {getMedia, hasMedia, putMedia} from './idb'
+import {getMedia, hasMedia, pinMediaReferences, putMedia} from './idb'
 import {isValidYjsStateVector, isValidYjsUpdate} from './backup-validation'
 import {fromB64, todayKey, toHex, uid} from './util'
 import {CallController} from './call'
@@ -108,17 +108,24 @@ export class Space {
   private mediaRequestTimers = new Set<ReturnType<typeof setTimeout>>()
   private readonly mediaMemory = new P2PMediaMemoryBudget()
   private readonly mediaTransferGate = new P2PMediaTransferGate(2)
+  private readonly pinnedMediaReferences = new Set<string>()
+  private mediaReferenceSync: Promise<void> = Promise.resolve()
 
   constructor(pair: PairRecord) {
     this.pair = pair
     this.secret = fromB64(pair.secret)
     this.persistence = new IndexeddbPersistence(`onepair-${pair.id}`, this.doc)
-    this.ready = this.persistence.whenSynced.then(() => undefined)
+    this.ready = this.persistence.whenSynced.then(async () => {
+      await this.syncMediaReferences()
+    })
     this.call = new CallController(this)
 
     this.doc.on('update', (update: Uint8Array, origin: unknown) => {
       if (origin !== 'remote' && this.canSendToPeer() && isP2POutboundPayload('up', update)) this.act?.up.send(update, {target: this.peerId!}).catch(() => {})
       if (origin === 'remote') this.scheduleNeedCheck()
+      // Record media references from local, remote, import, and persisted Yjs changes.
+      // The index is append-only; deletions never release a pin automatically.
+      void this.syncMediaReferences().catch(() => {})
       this.bump()
     })
 
@@ -540,6 +547,17 @@ export class Space {
     await putMedia(id, blob, name)
     this.pushMedia(id)
     return id
+  }
+
+  private syncMediaReferences() {
+    const pending = this.mediaReferenceSync.catch(() => {}).then(async () => {
+      const ids = [...this.referencedMediaIds()].filter(id => !this.pinnedMediaReferences.has(id))
+      if (!ids.length) return
+      await pinMediaReferences(this.pair.id, ids)
+      ids.forEach(id => this.pinnedMediaReferences.add(id))
+    })
+    this.mediaReferenceSync = pending
+    return pending
   }
 
   referencedMediaIds() {
