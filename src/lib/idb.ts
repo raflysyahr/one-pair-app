@@ -42,6 +42,91 @@ export const isMediaStorageWithinLimits = (currentBytes: number, currentItems: n
   currentBytes + incomingBytes <= MAX_STORED_MEDIA_BYTES &&
   currentItems + 1 <= MAX_STORED_MEDIA_ITEMS
 
+// A monotonic, origin-wide reference index. It is deliberately append-only:
+// a stale tab or unloaded pair database can never make a previously referenced
+// blob look collectible. IndexedDB readwrite transactions serialize concurrent tabs.
+const MEDIA_REFERENCE_INDEX_KEY = 'media-reference-index-v1'
+export const MAX_MEDIA_REFERENCE_PAIRS = 500
+export const MAX_MEDIA_REFERENCE_IDS = 100_000
+
+type MediaReferenceIndex = {version: 1; pairs: Record<string, string[]>}
+
+const isValidPairReferenceId = (value: unknown): value is string =>
+  typeof value === 'string' && value.length > 0 && value.length <= 128 && !/[\\u0000-\\u001f\\u007f]/.test(value)
+
+const parseMediaReferenceIndex = (value: unknown): MediaReferenceIndex => {
+  if (value === undefined) return {version: 1, pairs: {}}
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Media reference index is unreadable')
+  const record = value as Record<string, unknown>
+  if (record.version !== 1 || !record.pairs || typeof record.pairs !== 'object' || Array.isArray(record.pairs)) {
+    throw new Error('Media reference index is unreadable')
+  }
+  const pairs: Record<string, string[]> = {}
+  let total = 0
+  for (const [pairId, rawIds] of Object.entries(record.pairs as Record<string, unknown>)) {
+    if (!isValidPairReferenceId(pairId) || !Array.isArray(rawIds)) throw new Error('Media reference index is unreadable')
+    const ids = new Set<string>()
+    for (const id of rawIds) {
+      if (!isMediaId(id) || ids.has(id)) throw new Error('Media reference index is unreadable')
+      ids.add(id)
+    }
+    total += ids.size
+    if (total > MAX_MEDIA_REFERENCE_IDS) throw new Error('Media reference index exceeds its safety limit')
+    pairs[pairId] = [...ids]
+  }
+  if (Object.keys(pairs).length > MAX_MEDIA_REFERENCE_PAIRS) throw new Error('Media reference index exceeds its safety limit')
+  return {version: 1, pairs}
+}
+
+/** Persist newly observed references without removing historical pins. */
+export const pinMediaReferences = async (pairId: string, mediaIds: readonly string[]) => {
+  if (!isValidPairReferenceId(pairId) || !Array.isArray(mediaIds) || mediaIds.some(id => !isMediaId(id))) {
+    throw new Error('Invalid media reference update')
+  }
+  const incoming = [...new Set(mediaIds)]
+  if (!incoming.length) return
+  const database = await db()
+  await new Promise<void>((resolve, reject) => {
+    const transaction = database.transaction('kv', 'readwrite')
+    const store = transaction.objectStore('kv')
+    let indexError: Error | null = null
+    const request = store.get(MEDIA_REFERENCE_INDEX_KEY)
+    request.onerror = () => {
+      indexError = request.error ?? new Error('Could not read media reference index')
+      try { transaction.abort() } catch {}
+    }
+    request.onsuccess = () => {
+      try {
+        const index = parseMediaReferenceIndex(request.result)
+        const pairs = {...index.pairs}
+        const merged = new Set(pairs[pairId] ?? [])
+        incoming.forEach(id => merged.add(id))
+        pairs[pairId] = [...merged]
+        const total = Object.values(pairs).reduce((sum, ids) => sum + ids.length, 0)
+        if (Object.keys(pairs).length > MAX_MEDIA_REFERENCE_PAIRS || total > MAX_MEDIA_REFERENCE_IDS) {
+          throw new Error('Media reference index capacity reached; refusing to discard references')
+        }
+        store.put({version: 1, pairs} satisfies MediaReferenceIndex, MEDIA_REFERENCE_INDEX_KEY)
+      } catch (error) {
+        indexError = error instanceof Error ? error : new Error('Could not update media reference index')
+        try { transaction.abort() } catch {}
+      }
+    }
+    transaction.oncomplete = () => resolve()
+    transaction.onerror = () => {
+      if (!indexError) indexError = transaction.error ?? new Error('Could not update media reference index')
+    }
+    transaction.onabort = () => reject(indexError ?? transaction.error ?? new Error('Media reference update aborted'))
+  })
+}
+
+/** Return the union of every reference ever observed on this origin. */
+export const getPinnedMediaReferences = async () => {
+  const value = await idbGet<unknown>('kv', MEDIA_REFERENCE_INDEX_KEY)
+  const index = parseMediaReferenceIndex(value)
+  return new Set(Object.values(index.pairs).flat())
+}
+
 const urlCache = new Map<string, string>()
 const stored = new Set<(id: string) => void>()
 
