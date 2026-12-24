@@ -141,6 +141,16 @@ jobs:
       - name: Assemble debug APK
         working-directory: android
         run: chmod +x gradlew && ./gradlew -I repositories.init.gradle assembleDebug --no-daemon
+      - name: Report merged debug manifest permission origins
+        if: always()
+        run: |
+          REPORT="android/app/build/outputs/logs/manifest-merger-debug-report.txt"
+          if [ -f "$REPORT" ]; then
+            grep -n -B 2 -A 4 -E 'uses-permission|WAKE_LOCK|USE_FINGERPRINT|FOREGROUND_SERVICE|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|CAMERA|RECORD_AUDIO' "$REPORT" || true
+          else
+            echo "Manifest merger report not found at $REPORT"
+            find android/app/build/outputs -type f -iname '*manifest*report*' -print || true
+          fi
       - name: Verify final debug APK permissions
         run: |
           set -euo pipefail
