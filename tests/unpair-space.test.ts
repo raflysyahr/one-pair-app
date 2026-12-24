@@ -29,7 +29,7 @@ vi.mock('../src/lib/space', () => ({
 
 import {addPair, identity, type PairRecord} from '../src/lib/identity'
 import {getPinnedMediaReferences, hasMedia, pinMediaReferences, putMedia} from '../src/lib/idb'
-import {syncSpaces, unpairSpace} from '../src/lib/spaces'
+import {getSpace, handlePairDatabaseRetirementStorageEvent, syncSpaces, unpairSpace} from '../src/lib/spaces'
 import {isPairDatabaseRetired} from '../src/lib/pair-database-retirement'
 
 const pair = (id: string): PairRecord => ({
@@ -59,6 +59,26 @@ const databaseExists = async (name: string) =>
   (await indexedDB.databases()).some(database => database.name === name)
 
 describe('unpairSpace', () => {
+  it('tears down a loaded space when another tab retires the pair', async () => {
+    const destroy = vi.fn()
+    fixtures.set('pair-retired-cross-tab', {mediaIds: [], destroy})
+    addPair(pair('pair-retired-cross-tab'))
+    await Promise.resolve()
+
+    expect(getSpace('pair-retired-cross-tab')).not.toBeNull()
+
+    const key = 'onepair.retired-pair.pair-retired-cross-tab'
+    localStorage.setItem(key, '1')
+    handlePairDatabaseRetirementStorageEvent({key, newValue: '1'})
+
+    expect(destroy).toHaveBeenCalledWith(false)
+    expect(getSpace('pair-retired-cross-tab')).toBeNull()
+
+    // Removing a tombstone is not an implicit re-pair operation.
+    handlePairDatabaseRetirementStorageEvent({key, newValue: null})
+    expect(getSpace('pair-retired-cross-tab')).toBeNull()
+  })
+
   it('deletes persisted data even when the Space instance is not loaded', async () => {
     await createDatabase('onepair-unloaded-pair')
     expect(await databaseExists('onepair-unloaded-pair')).toBe(true)
