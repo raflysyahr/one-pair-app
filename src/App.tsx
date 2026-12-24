@@ -178,7 +178,7 @@ const Shell = () => {
         )}
         {calling && <CallOverlay space={calling} />}
       </Suspense>
-      {!fullscreen && <TabBar />}
+      {!fullscreen && tab !== 'chat' && <TabBar />}
     </div>
   )
 }
