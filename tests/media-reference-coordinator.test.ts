@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {getPinnedMediaReferences, pinMediaReferences} from '../src/lib/idb'
+import {getPinnedMediaReferences, pinMediaReferences, releaseMediaReferencesForDeletedPair} from '../src/lib/idb'
 
 describe('cross-tab media reference index', () => {
   it('merges concurrent reference updates from separate pair spaces', async () => {
@@ -23,6 +23,23 @@ describe('cross-tab media reference index', () => {
     expect(pinned.has('retain001')).toBe(true)
     expect(pinned.has('retain002')).toBe(true)
     expect(pinned.has('retain003')).toBe(true)
+  })
+
+  it('releases only the pins belonging to a pair whose database was deleted', async () => {
+    await pinMediaReferences('pair-release-a', ['shared001', 'private01'])
+    await pinMediaReferences('pair-release-b', ['shared001', 'other001'])
+
+    const released = await releaseMediaReferencesForDeletedPair('pair-release-a')
+    expect(new Set(released)).toEqual(new Set(['shared001', 'private01']))
+
+    const pinned = await getPinnedMediaReferences()
+    expect(pinned.has('shared001')).toBe(true)
+    expect(pinned.has('other001')).toBe(true)
+    expect(pinned.has('private01')).toBe(false)
+  })
+
+  it('keeps the index unchanged when a pair ID is invalid', async () => {
+    await expect(releaseMediaReferencesForDeletedPair('../bad')).rejects.toThrow()
   })
 
   it('rejects malformed pair IDs and media references without changing the index', async () => {
