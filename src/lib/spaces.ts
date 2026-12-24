@@ -2,14 +2,11 @@ import {useSyncExternalStore} from 'react'
 import {identity, removePair, type PairRecord} from './identity'
 import {settings} from './settings'
 import {deleteSpaceDatabase, Space} from './space'
-import {cleanupOrphanedMedia, deleteMedia} from './idb'
 import {createStore} from './store'
 
 const spaces = new Map<string, Space>()
 const registry = createStore({ids: [] as string[]})
 const hooks = new Set<(s: Space) => void>()
-let mediaCleanupPromise: Promise<void> | null = null
-const MEDIA_ORPHAN_GRACE_MS = 24 * 60 * 60 * 1000
 
 /** Register a hook run once for every space (notifications, nudges, …). */
 export const onSpaceCreated = (f: (s: Space) => void) => {
@@ -47,20 +44,8 @@ export const syncSpaces = () => {
       s.destroy()
     }
   }
-  // Run a conservative sweep only after every local pair document has hydrated.
-  // A 24-hour grace period protects media written just before its Yjs reference.
-  if (!mediaCleanupPromise) {
-    const pending = Promise.all([...spaces.values()].map(s => s.ready)).then(async () => {
-      const referenced = new Set<string>()
-      for (const space of spaces.values()) space.referencedMediaIds().forEach(id => referenced.add(id))
-      await cleanupOrphanedMedia(referenced, Date.now() - MEDIA_ORPHAN_GRACE_MS)
-    }).catch(() => {
-      // Cleanup is best-effort; storage failures must never block pairing startup.
-    }).finally(() => {
-      if (mediaCleanupPromise === pending) mediaCleanupPromise = null
-    })
-    mediaCleanupPromise = pending
-  }
+  // Media cleanup is intentionally disabled: Yjs references may change in
+  // another tab, so a local snapshot cannot prove that a blob is unreferenced.
 
   const ids = pairs.map(p => p.id)
   registry.set({ids})
@@ -88,21 +73,12 @@ export const getSpace = (id: string) => spaces.get(id) ?? null
  */
 export const unpairSpace = async (id: string) => {
   const target = spaces.get(id)
-  const mediaIds = target?.referencedMediaIds() ?? new Set<string>()
-
   // Close persistence/network handles and delete this pair's Yjs database first.
   if (target) await target.destroy(true)
   else await deleteSpaceDatabase(id)
 
-  const stillReferenced = new Set<string>()
-  for (const [otherId, other] of spaces) {
-    if (otherId === id) continue
-    other.referencedMediaIds().forEach(mediaId => stillReferenced.add(mediaId))
-  }
-
-  for (const mediaId of mediaIds) {
-    if (!stillReferenced.has(mediaId)) await deleteMedia(mediaId)
-  }
+  // Shared media is retained. Other tabs or unloaded pair databases may still
+  // reference the same IDs; reclaiming blobs requires a global reference index.
 
   // This updates identity only after local deletion has succeeded.
   removePair(id)
