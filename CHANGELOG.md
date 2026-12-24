@@ -7,6 +7,9 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 ## [Unreleased]
 
 ### Fixed
+- Retry one-time location sharing with a network-friendly, lower-accuracy request when high-accuracy GPS times out; request location permission when needed and do not retry permission denials.
+- Keep the chat composer clear of Android gesture-navigation areas, including devices where the safe-area inset is not reported, while preserving compact keyboard spacing.
+- Constrain pairing fingerprint emojis to a responsive single row so they cannot widen the screen or introduce horizontal scrolling.
 - Prevent the guest pairing session from resetting when the host leaves the rendezvous room after sending `welcome`, allowing the guest to finish decrypting and persisting the pair.
 - Refit the live-location map when the set of sharing participants changes, so a newly visible second pin is brought into view without repeatedly moving the map on GPS updates.
 
