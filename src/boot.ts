@@ -57,7 +57,7 @@ export const bootstrap = () => {
   onSpaceCreated(space => {
     // A notification action may arrive before reconnect delivers its ring signal.
     space.subscribe(() => {
-      const action = pendingCallAction.take(space.call.state.phase)
+      const action = pendingCallAction.take(space.pair.id, space.call.state.phase)
       if (action) applyCallNotificationAction(space, action)
     })
 
@@ -157,11 +157,11 @@ export const bootstrap = () => {
     })
 
     // Answer / Decline buttons on the incoming-call notification.
-    bridge.addListener('callAction', ({action}) => {
-      if (action !== 'answer' && action !== 'decline') return
-      const ringing = allSpaces().find(s => s.call.state.phase === 'incoming')
+    bridge.addListener('callAction', ({action, pairId}) => {
+      if ((action !== 'answer' && action !== 'decline') || typeof pairId !== 'string' || !pairId) return
+      const ringing = allSpaces().find(s => s.pair.id === pairId && s.call.state.phase === 'incoming')
       if (ringing) applyCallNotificationAction(ringing, action)
-      else pendingCallAction.queue(action)
+      else pendingCallAction.queue(pairId, action)
     })
   }
 
