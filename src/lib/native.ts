@@ -7,7 +7,7 @@ type OnePairNative = {
   showCall(o: {name: string; video: boolean}): Promise<void>
   cancelCall(): Promise<void>
   clearMessages(): Promise<void>
-  startKeepAlive(o?: {callAudio?: boolean; callVideo?: boolean}): Promise<void>
+  startKeepAlive(o?: {callAudio?: boolean; callVideo?: boolean; preserveCallMedia?: boolean}): Promise<void>
   stopKeepAlive(): Promise<void>
   batteryStatus(): Promise<{unrestricted: boolean; serviceRunning: boolean; callMediaTypesReady: boolean; lastStartError: string | null}>
   openBatteryOptimizationSettings(): Promise<void>
