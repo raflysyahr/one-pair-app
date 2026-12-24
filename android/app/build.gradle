@@ -9,8 +9,7 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         // CI passes these from the git tag (see .github/workflows/release.yml)
         versionCode((System.getenv("ONEPAIR_VERSION_CODE") ?: "1") as int)
-        versionName(System.getenv("ONEPAIR_VERSION_NAME") ?: "1.0.0"
-        )
+        versionName(System.getenv("ONEPAIR_VERSION_NAME") ?: "1.0.0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
