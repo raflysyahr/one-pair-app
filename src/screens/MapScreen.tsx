@@ -8,6 +8,7 @@ import {toast} from '../lib/notify'
 import {useActiveSpace, useSpaceVersion} from '../lib/spaces'
 import {fmtAgo, haversineKm} from '../lib/util'
 import {isLocationPayload} from '../lib/p2p-validation'
+import {shouldRefitMap} from '../lib/map-fit'
 import type {Profile} from '../lib/identity'
 
 const pin = (profile: Profile) => {
@@ -50,7 +51,8 @@ export default function MapScreen() {
   const el = useRef<HTMLDivElement>(null)
   const map = useRef<L.Map | null>(null)
   const layer = useRef<L.LayerGroup | null>(null)
-  const fitted = useRef(false)
+  // Refit only when the set of visible sharers changes, not on every GPS update.
+  const fittedParticipants = useRef('')
 
   useEffect(() => {
     if (!el.current || map.current) return
@@ -88,10 +90,13 @@ export default function MapScreen() {
       pts.push([peer.lat, peer.lng])
     }
     if (pts.length === 2) L.polyline(pts, {dashArray: '6 8', weight: 2, color: getComputedStyle(document.documentElement).getPropertyValue('--accent')}).addTo(layer.current)
-    if (pts.length && !fitted.current) {
-      fitted.current = true
+    const participants = [me ? 'me' : '', peer?.sharing ? 'peer' : ''].filter(Boolean).join(':')
+    if (shouldRefitMap(fittedParticipants.current, participants)) {
+      fittedParticipants.current = participants
       if (pts.length === 1) map.current.setView(pts[0], 14)
       else map.current.fitBounds(L.latLngBounds(pts), {padding: [60, 60]})
+    } else if (!participants) {
+      fittedParticipants.current = ''
     }
   }, [space, v, me, peer])
 
