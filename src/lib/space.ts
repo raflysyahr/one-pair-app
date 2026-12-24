@@ -687,7 +687,14 @@ export class Space {
         this.doc.destroy()
       }
 
-      if (deleteLocalData) await deleteSpaceDatabase(this.pair.id)
+      if (deleteLocalData) {
+        // A Yjs update may have queued an asynchronous media-reference pin
+        // immediately before teardown. Drain that queue before the database
+        // is deleted and the pair's pins can be released by unpairSpace.
+        // Index failures remain non-fatal because media reclamation is disabled.
+        await this.mediaReferenceSync.catch(() => {})
+        await deleteSpaceDatabase(this.pair.id)
+      }
     })()
     try {
       await this.destroyPromise
