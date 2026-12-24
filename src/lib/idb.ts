@@ -52,7 +52,7 @@ export const MAX_MEDIA_REFERENCE_IDS = 100_000
 type MediaReferenceIndex = {version: 1; pairs: Record<string, string[]>}
 
 const isValidPairReferenceId = (value: unknown): value is string =>
-  typeof value === 'string' && value.length > 0 && value.length <= 128 && !/[\\u0000-\\u001f\\u007f]/.test(value)
+  typeof value === 'string' && value.length > 0 && value.length <= 128 && !/[\u0000-\u001f\u007f]/.test(value)
 
 const parseMediaReferenceIndex = (value: unknown): MediaReferenceIndex => {
   if (value === undefined) return {version: 1, pairs: {}}
