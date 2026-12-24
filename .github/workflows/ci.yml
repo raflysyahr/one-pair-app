@@ -98,6 +98,8 @@ jobs:
         run: npx vitest run tests/call-signal-guard.test.ts --reporter=verbose
       - name: Stage 10D — pairing timeout and cancellation lifecycle tests
         run: npx vitest run tests/pairing-lifecycle.test.ts --reporter=verbose
+      - name: Live location map fit regression tests
+        run: npx vitest run tests/map-fit.test.ts --reporter=verbose
       - name: Full regression test suite
         run: npx vitest run --reporter=dot
       - name: TypeScript typecheck
