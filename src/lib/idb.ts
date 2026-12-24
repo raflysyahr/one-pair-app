@@ -137,54 +137,22 @@ export const getMedia = async (id: string) => {
 export const hasMedia = async (id: string) => !!(await getMedia(id))
 
 /**
- * Remove only known-new, unreferenced media older than the grace period.
- * Legacy records without storedAt are deliberately retained because their age
- * cannot be established safely.
+ * Media references live in separate Yjs databases and can change in other tabs.
+ * Without a transactional, cross-tab reference index, automatic deletion cannot
+ * prove that a candidate is truly orphaned. Keep records and expose no delete API.
  */
-export const cleanupOrphanedMedia = async (referencedIds: ReadonlySet<string>, olderThan: number) => {
+export const countOrphanedMediaCandidates = async (referencedIds: ReadonlySet<string>, olderThan: number) => {
   if (!referencedIds || typeof referencedIds.has !== 'function' || !Number.isSafeInteger(olderThan) || olderThan < 0) {
-    throw new Error('Invalid media cleanup arguments')
+    throw new Error('Invalid media audit arguments')
   }
-  const database = await db()
-  const removed: string[] = []
-  await new Promise<void>((resolve, reject) => {
-    const transaction = database.transaction('media', 'readwrite')
-    const store = transaction.objectStore('media')
-    const request = store.openCursor()
-    let cleanupError: Error | null = null
-    request.onerror = () => {
-      cleanupError = request.error ?? new Error('Could not inspect media records for cleanup')
-      try { transaction.abort() } catch {}
-    }
-    request.onsuccess = () => {
-      const cursor = request.result
-      if (!cursor) return
-      const id = cursor.primaryKey
-      const value = cursor.value as {storedAt?: unknown}
-      // Preserve malformed keys, legacy records, future timestamps, and every
-      // record still referenced by a live pair.
-      if (typeof id === 'string' && isMediaId(id) && !referencedIds.has(id) &&
-          Number.isSafeInteger(value?.storedAt as number) && (value.storedAt as number) > 0 &&
-          (value.storedAt as number) <= olderThan) {
-        cursor.delete()
-        removed.push(id)
-      }
-      cursor.continue()
-    }
-    transaction.oncomplete = () => resolve()
-    transaction.onerror = () => {
-      if (!cleanupError) cleanupError = transaction.error ?? new Error('Media cleanup failed')
-    }
-    transaction.onabort = () => reject(cleanupError ?? transaction.error ?? new Error('Media cleanup aborted'))
-  })
-  for (const id of removed) {
-    const url = urlCache.get(id)
-    if (url) {
-      URL.revokeObjectURL(url)
-      urlCache.delete(id)
-    }
+  const keys = await idbKeys('media')
+  let candidates = 0
+  for (const id of keys) {
+    if (!isMediaId(id) || referencedIds.has(id)) continue
+    const record = await idbGet<unknown>('media', id) as {storedAt?: unknown} | undefined
+    if (Number.isSafeInteger(record?.storedAt) && (record!.storedAt as number) > 0 && (record!.storedAt as number) <= olderThan) candidates++
   }
-  return removed.length
+  return candidates
 }
 
 export const getMediaUrl = async (id: string) => {
@@ -197,12 +165,3 @@ export const getMediaUrl = async (id: string) => {
   return url
 }
 
-/** Delete one media item without touching blobs belonging to other spaces. */
-export const deleteMedia = async (id: string) => {
-  const url = urlCache.get(id)
-  if (url) {
-    URL.revokeObjectURL(url)
-    urlCache.delete(id)
-  }
-  await idbDel('media', id)
-}
