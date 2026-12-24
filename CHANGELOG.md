@@ -9,6 +9,7 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 ## [Unreleased]
 
 ### Security
+- Validate profile names, emoji, and avatar sources at local identity load, peer-profile access, and UI rendering; reject unsafe avatar schemes and oversized values before they reach image elements.
 - Exclude the unused `WAKE_LOCK` permission from the merged APK; scheduled notifications continue using `AlarmManager` wake-up alarms, with wake-lock handling managed by Android.
 - Remove the direct battery-optimization exemption permission and open Android battery settings for manual user configuration instead; background reachability status remains available without requesting the special exemption.
 
