@@ -7,6 +7,9 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 ## [Unreleased]
 
 ### Security
+- Cancel all admitted media jobs when their owning peer session leaves or disconnects; clear stale progress/retry state and make late release callbacks unable to release a newer session's reservation.
+
+### Security
 - Rate-limit inbound P2P media progress callbacks independently before registering transfer metadata, preventing progress-only floods from exhausting the bounded media transfer registry.
 - Recheck the originating P2P session immediately before committing an inbound media write to IndexedDB; stale transfers waiting for database startup are discarded.
 - Reject duplicate in-flight media jobs per direction and cap concurrent inbound/outbound media operations before asynchronous storage or buffer work begins.
