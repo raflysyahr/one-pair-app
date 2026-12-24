@@ -113,3 +113,20 @@ export const useSpaceVersion = (space: Space | null) =>
 const noopSub = () => () => {}
 
 export const reconnectAll = () => spaces.forEach(s => s.reconnect())
+
+
+/**
+ * A retirement tombstone written in another same-origin tab must immediately
+ * tear down this tab's active Space. Otherwise an already-open P2P session and
+ * IndexedDB connection could outlive the unpair operation.
+ */
+export const handlePairDatabaseRetirementStorageEvent = (
+  event: Pick<StorageEvent, 'key' | 'newValue'>
+) => {
+  if (!event.key?.startsWith('onepair.retired-pair.') || event.newValue !== '1') return
+  syncSpaces()
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', handlePairDatabaseRetirementStorageEvent)
+}
