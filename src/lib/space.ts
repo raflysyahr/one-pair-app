@@ -51,7 +51,7 @@ type IncomingListener = (m: Msg) => void
 export class Space {
   pair: PairRecord
   readonly doc = new Y.Doc()
-  readonly persistence!: IndexeddbPersistence
+  persistence!: IndexeddbPersistence
   readonly ready: Promise<void>
   readonly call: CallController
 
