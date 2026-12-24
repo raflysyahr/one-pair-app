@@ -7,7 +7,10 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 ## [Unreleased]
 
 ### Security
-- Add conservative orphaned-media recovery after all pair documents hydrate; retain referenced, recent, legacy, and malformed records, and reclaim only unreferenced media with a trustworthy timestamp older than 24 hours.
+- Prevent media loss across tabs and unloaded pair databases: remove automatic orphan deletion and unpair-time blob deletion until references can be verified globally; retain candidate auditing as non-destructive.
+
+### Security
+- Audit expired orphan-media candidates without deleting them; automatic cleanup is disabled until a cross-tab, cross-space reference index can prove a media blob is unused.
 
 ### Security
 - Enforce an atomic 512 MiB and 5,000-item cap for persisted media; account for replacements correctly, reject unreadable existing records, and abort writes cleanly when the local storage budget is exhausted.
