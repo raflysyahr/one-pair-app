@@ -43,6 +43,24 @@ describe('Space.destroy local database lifecycle', () => {
     await second.destroy()
   })
 
+  it('waits for queued media-reference writes before deleting the pair database', async () => {
+    const space = new Space(pair('pair-flush-references'))
+    await space.ready
+
+    let finishSync!: () => void
+    const pendingSync = new Promise<void>(resolve => { finishSync = resolve })
+    ;(space as unknown as {mediaReferenceSync: Promise<void>}).mediaReferenceSync = pendingSync
+
+    const destroying = space.destroy(true)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(await databaseExists('onepair-pair-flush-references')).toBe(true)
+
+    finishSync()
+    await destroying
+
+    expect(await databaseExists('onepair-pair-flush-references')).toBe(false)
+  })
+
   it('keeps the local database when destroyed without the deletion flag', async () => {
     const space = new Space(pair('pair-preserve'))
     await space.ready
