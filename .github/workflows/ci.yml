@@ -162,7 +162,9 @@ jobs:
           if grep -Fq "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" "$RUNNER_TEMP/onepair-debug-apk-permissions.txt"; then
             echo "::error::REQUEST_IGNORE_BATTERY_OPTIMIZATIONS must not be present; OnePair uses the user-managed battery settings page."
             exit 1
-          fi          echo "Final debug APK permission manifest verified."
+          fi
+
+          echo "Final debug APK permission manifest verified."
       - uses: actions/upload-artifact@v4
         with:
           name: OnePair-debug-${{ github.sha }}
