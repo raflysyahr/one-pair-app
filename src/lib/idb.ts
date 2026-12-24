@@ -142,7 +142,7 @@ export const hasMedia = async (id: string) => !!(await getMedia(id))
  * cannot be established safely.
  */
 export const cleanupOrphanedMedia = async (referencedIds: ReadonlySet<string>, olderThan: number) => {
-  if (!(referencedIds instanceof Set) || !Number.isSafeInteger(olderThan) || olderThan < 0) {
+  if (!referencedIds || typeof referencedIds.has !== 'function' || !Number.isSafeInteger(olderThan) || olderThan < 0) {
     throw new Error('Invalid media cleanup arguments')
   }
   const database = await db()
@@ -164,7 +164,7 @@ export const cleanupOrphanedMedia = async (referencedIds: ReadonlySet<string>, o
       // Preserve malformed keys, legacy records, future timestamps, and every
       // record still referenced by a live pair.
       if (typeof id === 'string' && isMediaId(id) && !referencedIds.has(id) &&
-          Number.isSafeInteger(value?.storedAt) && (value.storedAt as number) > 0 &&
+          Number.isSafeInteger(value?.storedAt as number) && (value.storedAt as number) > 0 &&
           (value.storedAt as number) <= olderThan) {
         cursor.delete()
         removed.push(id)
