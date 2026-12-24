@@ -1,7 +1,7 @@
 const PREFIX = 'onepair.retired-pair.'
 
 const keyFor = (pairId: string) => {
-  if (typeof pairId !== 'string' || !pairId || pairId.length > 128 || /[\\u0000-\\u001f]/.test(pairId)) {
+  if (typeof pairId !== 'string' || !pairId || pairId.length > 128 || /[\u0000-\u001f]/.test(pairId)) {
     throw new Error('Invalid pair database ID')
   }
   return PREFIX + encodeURIComponent(pairId)
@@ -13,8 +13,9 @@ const keyFor = (pairId: string) => {
  * explicitly added again.
  */
 export const isPairDatabaseRetired = (pairId: string) => {
+  const key = keyFor(pairId)
   try {
-    return localStorage.getItem(keyFor(pairId)) === '1'
+    return localStorage.getItem(key) === '1'
   } catch {
     // If the retirement state cannot be read, fail closed and do not reopen data.
     return true
