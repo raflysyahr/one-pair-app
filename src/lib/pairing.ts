@@ -7,7 +7,7 @@ import {APP_ID} from './space'
 import {fromB64, toB64} from './util'
 import {getSpace} from './spaces'
 import {isPairingHello, isPairingPayload, isSealedWelcome, type PairingHello} from './pairing-validation'
-import {PairingSessionLifecycle} from './pairing-lifecycle'
+import {PairingSessionLifecycle, shouldResetGuestAfterPeerLeave} from './pairing-lifecycle'
 
 export type PairingPhase = 'connecting' | 'waiting' | 'request' | 'confirm' | 'done' | 'declined' | 'error'
 
@@ -125,7 +125,9 @@ export class PairingSession {
         hello.send(myHello, {target: pid})
       }
       room.onPeerLeave = pid => {
-        if (pid !== this.peerPid) return
+        // The host leaves after sending welcome; do not reset a guest that is
+        // already decrypting and persisting that completed pairing.
+        if (!shouldResetGuestAfterPeerLeave(pid === this.peerPid, this.processingWelcome)) return
         this.resetPendingPeer()
         this.set({phase: 'waiting', peer: undefined, emoji: undefined})
         this.lifecycle.arm(90_000, () => {
