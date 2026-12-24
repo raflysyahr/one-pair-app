@@ -29,7 +29,7 @@ export const idbPut = (store: StoreName, key: string, val: unknown) => tx(store,
 export const idbDel = (store: StoreName, key: string) => tx(store, 'readwrite', s => s.delete(key))
 export const idbKeys = (store: StoreName) => tx<IDBValidKey[]>(store, 'readonly', s => s.getAllKeys()) as Promise<string[]>
 
-export type MediaRecord = {blob: Blob; mime: string; name?: string}
+export type MediaRecord = {blob: Blob; mime: string; name?: string; storedAt?: number}
 
 // Keep media storage bounded even when the browser's origin quota is much larger.
 export const MAX_STORED_MEDIA_BYTES = 512 * 1024 * 1024
@@ -113,7 +113,7 @@ export const putMedia = async (id: string, blob: Blob, name?: string, shouldStor
         try { transaction.abort() } catch {}
         return
       }
-      store.put({blob: storedBlob, mime, name} satisfies MediaRecord, id)
+      store.put({blob: storedBlob, mime, name, storedAt: Date.now()} satisfies MediaRecord, id)
     }
 
     let currentBytes = 0
@@ -135,6 +135,57 @@ export const getMedia = async (id: string) => {
 }
 
 export const hasMedia = async (id: string) => !!(await getMedia(id))
+
+/**
+ * Remove only known-new, unreferenced media older than the grace period.
+ * Legacy records without storedAt are deliberately retained because their age
+ * cannot be established safely.
+ */
+export const cleanupOrphanedMedia = async (referencedIds: ReadonlySet<string>, olderThan: number) => {
+  if (!(referencedIds instanceof Set) || !Number.isSafeInteger(olderThan) || olderThan < 0) {
+    throw new Error('Invalid media cleanup arguments')
+  }
+  const database = await db()
+  const removed: string[] = []
+  await new Promise<void>((resolve, reject) => {
+    const transaction = database.transaction('media', 'readwrite')
+    const store = transaction.objectStore('media')
+    const request = store.openCursor()
+    let cleanupError: Error | null = null
+    request.onerror = () => {
+      cleanupError = request.error ?? new Error('Could not inspect media records for cleanup')
+      try { transaction.abort() } catch {}
+    }
+    request.onsuccess = () => {
+      const cursor = request.result
+      if (!cursor) return
+      const id = cursor.primaryKey
+      const value = cursor.value as {storedAt?: unknown}
+      // Preserve malformed keys, legacy records, future timestamps, and every
+      // record still referenced by a live pair.
+      if (typeof id === 'string' && isMediaId(id) && !referencedIds.has(id) &&
+          Number.isSafeInteger(value?.storedAt) && (value.storedAt as number) > 0 &&
+          (value.storedAt as number) <= olderThan) {
+        cursor.delete()
+        removed.push(id)
+      }
+      cursor.continue()
+    }
+    transaction.oncomplete = () => resolve()
+    transaction.onerror = () => {
+      if (!cleanupError) cleanupError = transaction.error ?? new Error('Media cleanup failed')
+    }
+    transaction.onabort = () => reject(cleanupError ?? transaction.error ?? new Error('Media cleanup aborted'))
+  })
+  for (const id of removed) {
+    const url = urlCache.get(id)
+    if (url) {
+      URL.revokeObjectURL(url)
+      urlCache.delete(id)
+    }
+  }
+  return removed.length
+}
 
 export const getMediaUrl = async (id: string) => {
   const hit = urlCache.get(id)
