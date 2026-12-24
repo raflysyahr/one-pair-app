@@ -7,6 +7,9 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 ## [Unreleased]
 
 ### Security
+- Persist per-pair retirement tombstones before unpairing, prevent stale tabs from reopening deleted pair databases, and restore availability if deletion fails. Explicit re-pairing clears the tombstone; unavailable retirement state fails closed.
+
+### Security
 - Serialize pair IndexedDB database opening and deletion across same-origin tabs with Web Locks where supported; retain IndexedDB's blocked-delete failure behavior as a safe fallback.
 
 ### Security
