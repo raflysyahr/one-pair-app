@@ -156,9 +156,15 @@ export const bootstrap = () => {
       }
     })
 
-    // Answer / Decline buttons on the incoming-call notification.
+    // The full-screen notification intent opens OnePair directly on the caller's pair.
+    // Answer / Decline remain pair-bound and can arrive before the ring signal is restored.
     bridge.addListener('callAction', ({action, pairId}) => {
-      if ((action !== 'answer' && action !== 'decline') || typeof pairId !== 'string' || !pairId) return
+      if (typeof pairId !== 'string' || !pairId) return
+      if (action === 'show') {
+        settings.set({activePairId: pairId})
+        return
+      }
+      if (action !== 'answer' && action !== 'decline') return
       const ringing = allSpaces().find(s => s.pair.id === pairId && s.call.state.phase === 'incoming')
       if (ringing) applyCallNotificationAction(ringing, action)
       else pendingCallAction.queue(pairId, action)
