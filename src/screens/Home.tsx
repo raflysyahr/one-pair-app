@@ -132,6 +132,51 @@ const ReachabilityCard = () => {
   )
 }
 
+/** Explain when Android is suppressing the full-screen incoming-call alert. */
+const CallAlertCard = () => {
+  const [status, setStatus] = useState<{
+    notificationsEnabled: boolean
+    fullScreenIntentAllowed: boolean
+    callChannelEnabled: boolean
+    callChannelHighPriority: boolean
+    ready: boolean
+  } | null>(null)
+
+  useEffect(() => {
+    if (!nativeBridge || localStorage.getItem('onepair.callAlertDismissed')) return
+    const check = () => nativeBridge!.callAlertStatus().then(setStatus).catch(() => {})
+    check()
+    return onAppVisibility(hidden => !hidden && check())
+  }, [])
+
+  if (!status || status.ready) return null
+  const reason = !status.notificationsEnabled
+    ? 'Allow OnePair notifications so incoming calls can alert you.'
+    : !status.fullScreenIntentAllowed
+      ? 'Allow full-screen notifications so incoming calls can open over other apps.'
+      : !status.callChannelEnabled
+        ? 'Turn on the Incoming calls notification channel.'
+        : 'Set Incoming calls notification importance to High.'
+
+  return (
+    <div className="card nudge" style={{marginTop: 14}}>
+      <div className="em">📲</div>
+      <div className="grow">
+        <h3>Show incoming calls automatically</h3>
+        <div className="small muted">{reason}</div>
+      </div>
+      <div className="col" style={{gap: 4, alignItems: 'flex-end'}}>
+        <button className="btn sm" onClick={() => nativeBridge?.openCallAlertSettings().catch(() => {})}>
+          Open settings
+        </button>
+        <button className="tiny muted" onClick={() => (localStorage.setItem('onepair.callAlertDismissed', '1'), setStatus(null))}>
+          Not now
+        </button>
+      </div>
+    </div>
+  )
+}
+
 const NudgeCard = ({n, onAction}: {n: Nudge; onAction: (n: Nudge) => void}) => (
   <div className="card nudge">
     <div className="em">{n.emoji}</div>
@@ -279,6 +324,7 @@ export default function Home() {
         </div>
       </div>
 
+      <CallAlertCard />
       <ReachabilityCard />
 
       {/* Nudges */}
