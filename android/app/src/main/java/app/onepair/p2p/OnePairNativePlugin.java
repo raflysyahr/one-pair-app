@@ -245,6 +245,7 @@ public class OnePairNativePlugin extends Plugin {
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
+            .setTimeoutAfter(50_000)
             .setAutoCancel(false)
             .setContentIntent(ringing)
             .setFullScreenIntent(ringing, true)
@@ -255,7 +256,7 @@ public class OnePairNativePlugin extends Plugin {
             Notification n = b.build();
             n.flags |= Notification.FLAG_INSISTENT;
             if (!KeepAliveService.showRinging(ctx, n)) {
-                Notification standalone = b.setTimeoutAfter(50_000).build();
+                Notification standalone = b.build();
                 standalone.flags |= Notification.FLAG_INSISTENT;
                 NotificationManagerCompat.from(ctx).notify(CALL_ID, standalone);
             }
