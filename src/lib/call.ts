@@ -60,18 +60,25 @@ export class CallController {
     this.space = space
     // Ringing in the background uses the native call notification; once the app is in front, ring in-app instead.
     this.removeVisibilityListener = onAppVisibility(hidden => {
-      if (this.state.phase !== 'incoming') return
-      if (hidden) {
-        stopRing()
-        this.showCallNotification()
-      } else {
-        nativeBridge?.cancelCall()
-        startRing(false)
+      if (this.state.phase === 'incoming') {
+        if (hidden) {
+          stopRing()
+          this.showCallNotification()
+        } else {
+          nativeBridge?.cancelCall()
+          startRing(false)
+        }
+        return
+      }
+      // Do not request microphone/camera from a backgrounded Activity.
+      if (!hidden) {
+        const pending = this.pendingStart
+        if (pending && this.space.online) void this.resumePendingStart(pending)
       }
     })
     this.removeSpaceListener = this.space.subscribe(() => {
       const pending = this.pendingStart
-      if (pending && this.space.online) void this.resumePendingStart(pending)
+      if (pending && this.space.online && !isAppHidden()) void this.resumePendingStart(pending)
     })
   }
 
