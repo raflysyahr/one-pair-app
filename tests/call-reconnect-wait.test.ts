@@ -60,7 +60,7 @@ describe('outgoing call reconnect wait', () => {
     expect(pingPartner).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
     expect(pingPartner).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(35_000)
+    await vi.advanceTimersByTimeAsync(34_999)
     expect(controller.state.phase).toBe('outgoing')
     await vi.advanceTimersByTimeAsync(1)
 
