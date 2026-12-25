@@ -8,6 +8,7 @@ import {initChannels, notifyNow, pingPartner, toast} from './lib/notify'
 import {hapticPattern, isAppHidden, isNative, onAppVisibility} from './lib/platform'
 import {needsCallMediaForegroundService} from './lib/call-service-lifecycle'
 import {PendingCallNotificationAction, type CallNotificationAction} from './lib/call-notification-action'
+import {initFcmTopics} from './lib/fcm-topics'
 import {initAutoLock} from './lib/security'
 import {settings} from './lib/settings'
 import {allSpaces, onSpaceCreated, reconnectAll, syncSpaces} from './lib/spaces'
@@ -102,6 +103,7 @@ export const bootstrap = () => {
   })
 
   syncSpaces()
+  initFcmTopics()
 
   // Presence: battery + visibility, shared live with the partner.
   const sharePresence = async () => {
