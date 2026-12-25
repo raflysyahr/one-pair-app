@@ -5,7 +5,7 @@ import type {Space} from '../lib/space'
 import {cx, fmtDuration} from '../lib/util'
 import {onAppVisibility} from '../lib/platform'
 import {nativeBridge} from '../lib/native'
-import {createPipStatePayload} from '../lib/call-pip'
+import {createPipStatePayload, isCallPipEligible} from '../lib/call-pip'
 
 const MediaEl = ({stream, muted, className, video}: {stream: MediaStream | null; muted?: boolean; className?: string; video: boolean}) => {
   const ref = useRef<HTMLVideoElement & HTMLAudioElement>(null)
@@ -76,7 +76,7 @@ export default function CallOverlay({space}: {space: Space}) {
     const sync = () => {
       if (disposed) return
       const current = pipCallState.current
-      const active = current.phase === 'active'
+      const active = isCallPipEligible(current.phase, current.video)
       const root = document.querySelector<HTMLElement>('.call')
       const video = root?.querySelector<HTMLVideoElement>('video.remote') ?? null
       const videoReady = !!video && !!current.remote &&
