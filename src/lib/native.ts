@@ -15,6 +15,8 @@ type OnePairNative = {
   encryptStorage(o: {plain: string}): Promise<{data: string}>
   decryptStorage(o: {data: string}): Promise<{plain: string}>
   addListener(event: 'callAction', fn: (e: {action: 'answer' | 'decline' | 'show'; pairId?: string}) => void): Promise<PluginListenerHandle>
+  setPipState(o: {active: boolean; width: number; height: number; left: number; top: number; right: number; bottom: number; viewportWidth: number}): Promise<void>
+  addListener(event: 'pipModeChanged', fn: (e: {inPip: boolean; transitioning: boolean}) => void): Promise<PluginListenerHandle>
   addListener(event: 'openRoute', fn: (e: {route: string}) => void): Promise<PluginListenerHandle>
 }
 
