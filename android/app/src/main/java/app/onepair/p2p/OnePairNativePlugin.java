@@ -43,6 +43,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.firebase.messaging.FirebaseMessaging;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -221,27 +222,24 @@ public class OnePairNativePlugin extends Plugin {
         }
     }
 
-    @PluginMethod
-    public void showCall(PluginCall call) {
-        Context ctx = getContext();
-        String name = call.getString("name", "Your pair");
-        boolean video = Boolean.TRUE.equals(call.getBoolean("video", false));
-        String pairId = call.getString("pairId", "");
-        if (pairId.isEmpty()) {
-            call.reject("Missing pair ID for incoming call");
-            return;
-        }
+    /** Shared by the Capacitor bridge and the background Firebase service. */
+    static void showIncomingCall(Context ctx, String name, boolean video, String pairId) {
+        if (ctx == null || pairId == null || pairId.isEmpty() || pairId.length() > 128) return;
+        createChannels(ctx);
+        String safeName = name == null ? "Your pair" : name.replaceAll("[\\r\\n]", " ").trim();
+        if (safeName.isEmpty()) safeName = "Your pair";
+        if (safeName.length() > 80) safeName = safeName.substring(0, 80);
 
         Intent decline = new Intent(ACTION_DECLINE).setPackage(ctx.getPackageName());
         decline.putExtra(EXTRA_PAIR_ID, pairId);
         PendingIntent declinePi = PendingIntent.getBroadcast(ctx, 2, decline, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        PendingIntent ringing = activityIntent(3, "show", null, pairId);
+        PendingIntent ringing = callActivityIntent(ctx, 3, "show", pairId);
 
-        Person caller = new Person.Builder().setName(name).setImportant(true).build();
+        Person caller = new Person.Builder().setName(safeName).setImportant(true).build();
         NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, CH_CALLS)
             .setSmallIcon(R.drawable.ic_stat_heart)
             .setColor(0xFFE8577E)
-            .setContentTitle(name)
+            .setContentTitle(safeName)
             .setContentText(video ? "Incoming video call" : "Incoming voice call")
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL)
@@ -249,21 +247,48 @@ public class OnePairNativePlugin extends Plugin {
             .setOngoing(true)
             .setAutoCancel(false)
             .setContentIntent(ringing)
-            // Android 14+: shown full-screen only if the user allowed it; otherwise a persistent heads-up.
             .setFullScreenIntent(ringing, true)
-            .setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, declinePi, activityIntent(4, "answer", null, pairId)).setIsVideo(video));
+            .setStyle(NotificationCompat.CallStyle.forIncomingCall(
+                caller, declinePi, callActivityIntent(ctx, 4, "answer", pairId)
+            ).setIsVideo(video));
         try {
             Notification n = b.build();
-            n.flags |= Notification.FLAG_INSISTENT; // keep ringing until answered/declined
-            // CallStyle needs to be attached to a foreground service to stay on screen – use the keep-alive one.
+            n.flags |= Notification.FLAG_INSISTENT;
             if (!KeepAliveService.showRinging(ctx, n)) {
                 Notification standalone = b.setTimeoutAfter(50_000).build();
                 standalone.flags |= Notification.FLAG_INSISTENT;
                 NotificationManagerCompat.from(ctx).notify(CALL_ID, standalone);
             }
+        } catch (SecurityException ignored) {
+            // Notification permission may be disabled by the user.
+        }
+    }
+
+    private static PendingIntent callActivityIntent(Context ctx, int requestCode, String action, String pairId) {
+        Intent intent = new Intent(ctx, MainActivity.class);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        intent.putExtra(EXTRA_CALL_ACTION, action);
+        intent.putExtra(EXTRA_PAIR_ID, pairId);
+        return PendingIntent.getActivity(ctx, requestCode, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    @PluginMethod
+    public void showCall(PluginCall call) {
+        String pairId = call.getString("pairId", "");
+        if (pairId.isEmpty()) {
+            call.reject("Missing pair ID for incoming call");
+            return;
+        }
+        try {
+            showIncomingCall(
+                getContext(),
+                call.getString("name", "Your pair"),
+                Boolean.TRUE.equals(call.getBoolean("video", false)),
+                pairId
+            );
             call.resolve();
-        } catch (SecurityException e) {
-            call.reject("Notification permission not granted");
+        } catch (RuntimeException error) {
+            call.reject("Could not show incoming call notification", error);
         }
     }
 
@@ -282,6 +307,40 @@ public class OnePairNativePlugin extends Plugin {
             }
         }
         call.resolve();
+    }
+
+    @PluginMethod
+    public void subscribeToTopic(PluginCall call) {
+        String topic = call.getString("topic", "");
+        if (!topic.matches("onepair_[0-9a-f]{64}")) {
+            call.reject("Invalid OnePair FCM topic");
+            return;
+        }
+        try {
+            FirebaseMessaging.getInstance().subscribeToTopic(topic).addOnCompleteListener(task -> {
+                if (task.isSuccessful()) call.resolve();
+                else call.reject("Could not subscribe to OnePair call notifications");
+            });
+        } catch (RuntimeException error) {
+            call.reject("Firebase Messaging is not configured", error);
+        }
+    }
+
+    @PluginMethod
+    public void unsubscribeFromTopic(PluginCall call) {
+        String topic = call.getString("topic", "");
+        if (!topic.matches("onepair_[0-9a-f]{64}")) {
+            call.reject("Invalid OnePair FCM topic");
+            return;
+        }
+        try {
+            FirebaseMessaging.getInstance().unsubscribeFromTopic(topic).addOnCompleteListener(task -> {
+                if (task.isSuccessful()) call.resolve();
+                else call.reject("Could not unsubscribe from OnePair call notifications");
+            });
+        } catch (RuntimeException error) {
+            call.reject("Firebase Messaging is not configured", error);
+        }
     }
 
     @PluginMethod
