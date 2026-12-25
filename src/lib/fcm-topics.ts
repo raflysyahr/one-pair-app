@@ -41,6 +41,13 @@ const persistSubscribedTopics = () => {
 const syncTopics = async () => {
   if (!nativeBridge) return
   const {pairs, deviceId} = identity.get()
+  // Update native validation first: stale FCM topics must never display a call after unpairing.
+  try {
+    await nativeBridge.setActivePairIds({pairIdsJson: JSON.stringify(pairs.map(pair => pair.id))})
+  } catch {
+    // Fail closed: do not alter FCM subscriptions if the native allowlist could not be saved.
+    return
+  }
   const desired = new Map<string, string>()
   await Promise.all(pairs.map(async pair => {
     try {
