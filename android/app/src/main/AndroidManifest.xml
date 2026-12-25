@@ -20,6 +20,8 @@
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize"
             android:showWhenLocked="false"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
             android:exported="true">
 
             <intent-filter>
