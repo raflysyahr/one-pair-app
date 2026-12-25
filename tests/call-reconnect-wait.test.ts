@@ -17,8 +17,10 @@ import {sendFcmCallWakeup} from '../src/lib/fcm-call-wakeup'
 
 const makeSpace = () => {
   const listeners = new Set<() => void>()
+  let online = false
   return {
-    online: false,
+    get online() { return online },
+    set online(value: boolean) { online = value },
     pair: {id: 'pair-a', secret: 'cGFpci1zZWNyZXQ=', peerDevice: 'peer-device'},
     bump: vi.fn(() => listeners.forEach(listener => listener())),
     subscribe: vi.fn((listener: () => void) => {
@@ -36,6 +38,7 @@ const makeSpace = () => {
 afterEach(() => {
   vi.useRealTimers()
   vi.clearAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('outgoing call reconnect wait', () => {
@@ -75,6 +78,30 @@ describe('outgoing call reconnect wait', () => {
     expect(space.addMessage).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(45_000)
     expect(controller.state.phase).toBe('idle')
+    controller.destroy()
+  })
+
+  it('starts media and sends the ring only after the peer reconnects', async () => {
+    vi.useFakeTimers()
+    const space = makeSpace()
+    const track = {stop: vi.fn()} as unknown as MediaStreamTrack
+    const local = {getTracks: () => [track]} as unknown as MediaStream
+    const getUserMedia = vi.fn().mockResolvedValue(local)
+    vi.stubGlobal('navigator', {mediaDevices: {getUserMedia}})
+    const controller = new CallController(space as unknown as Space)
+
+    await controller.start(false)
+    expect(getUserMedia).not.toHaveBeenCalled()
+    const callId = controller.state.id
+
+    space.online = true
+    space.bump()
+    for (let i = 0; i < 6; i++) await Promise.resolve()
+
+    expect(getUserMedia).toHaveBeenCalledTimes(1)
+    expect(space.sendCallSignal).toHaveBeenCalledWith({t: 'ring', id: callId, video: false})
+    expect(controller.state.local).toBe(local)
+    controller.hangup()
     controller.destroy()
   })
 })
