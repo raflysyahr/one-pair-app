@@ -20,6 +20,8 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 - Remove the direct battery-optimization exemption permission and open Android battery settings for manual user configuration instead; background reachability status remains available without requesting the special exemption.
 
 ### Fixed
+- Handle Trystero track-level events during active calls so video added to an existing audio stream refreshes remote call state.
+- Rebind call media elements when switching between audio and video elements, ensuring the existing stream is attached to the new element.
 - Keep microphone/camera foreground-service types active during outgoing ringing when reachability settings or identity synchronization runs; only clear them after the call ends.
 - Await the native foreground-service promotion result before treating startup as successful; reject failed or timed-out microphone/camera activation and show a call warning while preserving the basic reachability fallback when available. Retain the promotion error in native diagnostics, and preserve active call media types when the app's reachability sync runs.
 - Start the microphone/camera foreground-service types as soon as an outgoing call acquires media, before the user can background the app while waiting for the peer to answer; restore the normal reachability service when that outgoing call ends. Upgrade the service when an active audio call enables video.
