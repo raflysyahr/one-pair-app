@@ -435,7 +435,7 @@ const Connection = () => {
           <button
             className="btn ghost sm block"
             style={{marginTop: 12}}
-            onClick={() => nativeBridge.openCallAlertSettings().catch(() => toast({title: 'Could not open Android call settings'}))}
+            onClick={() => nativeBridge!.openCallAlertSettings().catch(() => toast({title: 'Could not open Android call settings'}))}
           >
             {callAlerts?.ready ? 'Review Android call settings' : 'Fix incoming-call settings'}
           </button>
