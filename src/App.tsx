@@ -1,5 +1,5 @@
 import {lazy, Suspense, useEffect, useState, useSyncExternalStore} from 'react'
-import {Gamepad2, Heart, House, LayoutGrid, MessageCircle} from 'lucide-react'
+import {Gamepad2, Heart, House, LayoutGrid, MessageCircle, RefreshCw, WifiOff} from 'lucide-react'
 import {FxLayer} from './components/Fx'
 import {Toasts, useMediaUrl} from './components/ui'
 import {dailyImageUrl, GRADIENTS} from './lib/content'
@@ -150,6 +150,32 @@ const subscribeAll = (f: () => void) => {
 }
 const snapshotAll = () => allSpaces().reduce((n, s) => n + s.version, 0)
 
+const ConnectionBanner = () => {
+  const disconnected = allSpaces().find(s => s.conn !== 'online' && !!s.lastSeen.get(s.peer))
+  const [reconnecting, setReconnecting] = useState(false)
+  if (!disconnected) return null
+
+  const reconnect = () => {
+    if (reconnecting) return
+    setReconnecting(true)
+    void disconnected.reconnect(true).catch(() => {}).finally(() => setReconnecting(false))
+  }
+
+  return (
+    <div className="connection-banner" role="status" aria-live="polite">
+      <WifiOff size={18} />
+      <div className="connection-banner-copy">
+        <strong>{disconnected.peerProfile().name} disconnected</strong>
+        <span>{reconnecting ? 'Trying to reconnect…' : 'Connection to your partner was lost.'}</span>
+      </div>
+      <button className="connection-banner-action" onClick={reconnect} disabled={reconnecting}>
+        <RefreshCw size={15} className={reconnecting ? 'spin' : undefined} />
+        {reconnecting ? 'Connecting' : 'Reconnect'}
+      </button>
+    </div>
+  )
+}
+
 const Shell = () => {
   // Land on the chosen start page whenever the main UI first appears (launch, or right after first pairing).
   useState(() => nav.get().stack.length === 0 && nav.set({tab: settings.get().startTab}))
@@ -162,6 +188,7 @@ const Shell = () => {
   const fullscreen = !!sub
   return (
     <div className="app">
+      <ConnectionBanner />
       <Suspense fallback={<div className="screen" />}>
         {sub ? (
           <SubScreen key={sub} sub={sub} />
