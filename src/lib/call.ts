@@ -148,8 +148,8 @@ export class CallController {
       this.set({local, phase: 'active', startedAt: Date.now()})
       this.setServiceForCall(true)
       this.space.sendCallSignal({t: 'accept', id: this.state.id})
-      this.space.rtc()?.addStream(local)
       if (this.pendingRemote) this.set({remote: this.pendingRemote})
+      await this.publishLocalStream(local, callId, generation)
     } catch (e) {
       if (generation !== this.mediaGeneration || this.state.phase !== 'incoming' || this.state.id !== callId) return
       this.space.sendCallSignal({t: 'decline', id: callId})
@@ -303,7 +303,9 @@ export class CallController {
         clearTimeout(this.ringTimeout)
         stopRing()
         this.set({phase: 'active', startedAt: Date.now()})
-        if (this.state.local) this.space.rtc()?.addStream(this.state.local)
+        if (this.state.local) {
+          void this.publishLocalStream(this.state.local, id, this.mediaGeneration)
+        }
         break
       case 'decline':
       case 'busy':
@@ -316,6 +318,18 @@ export class CallController {
         if (id !== this.state.id) return
         this.finish()
         break
+    }
+  }
+
+  /** Publish the local camera/microphone and surface Trystero 0.26 negotiation failures. */
+  private async publishLocalStream(local: MediaStream, callId: string, generation: number) {
+    try {
+      // Trystero 0.26 returns one negotiation promise per peer.
+      await Promise.all(this.space.rtc()?.addStream(local) ?? [])
+    } catch (e) {
+      if (generation === this.mediaGeneration && this.state.phase === 'active' && this.state.id === callId) {
+        this.set({error: `Couldn't send ${this.state.video ? 'video' : 'audio'}: ${(e as Error).message || 'media negotiation failed'}`})
+      }
     }
   }
 
