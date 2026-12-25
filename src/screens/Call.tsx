@@ -4,6 +4,8 @@ import {Avatar} from '../components/ui'
 import type {Space} from '../lib/space'
 import {cx, fmtDuration} from '../lib/util'
 import {onAppVisibility} from '../lib/platform'
+import {nativeBridge} from '../lib/native'
+import {createPipStatePayload} from '../lib/call-pip'
 
 const MediaEl = ({stream, muted, className, video}: {stream: MediaStream | null; muted?: boolean; className?: string; video: boolean}) => {
   const ref = useRef<HTMLVideoElement & HTMLAudioElement>(null)
@@ -37,6 +39,9 @@ export default function CallOverlay({space}: {space: Space}) {
   const peer = space.peerProfile()
   const [, tick] = useState(0)
   const [hud, setHud] = useState(true)
+  const pipCallState = useRef(s)
+  const syncPipRef = useRef<() => void>(() => {})
+  pipCallState.current = s
 
   useEffect(() => {
     if (s.phase !== 'active') return
@@ -57,6 +62,111 @@ export default function CallOverlay({space}: {space: Space}) {
   const remoteHasVideo = !!s.remote?.getVideoTracks().some(t => t.readyState === 'live')
   const localHasVideo = !!s.local?.getVideoTracks().length && !s.camOff
 
+  // Android PiP displays the same WebView and remote <video> element used by the full-screen call.
+  // An active audio call is also PiP-eligible: the partner avatar is shown until video arrives.
+  useEffect(() => {
+    if (!nativeBridge) return
+    let disposed = false
+    let frame = 0
+    let modeListener: {remove: () => Promise<void>} | undefined
+    let resizeObserver: ResizeObserver | undefined
+    let mutationObserver: MutationObserver | undefined
+
+    const sync = () => {
+      if (disposed) return
+      const current = pipCallState.current
+      const active = current.phase === 'active'
+      const root = document.querySelector<HTMLElement>('.call')
+      const video = root?.querySelector<HTMLVideoElement>('video.remote') ?? null
+      const videoReady = !!video && !!current.remote &&
+        video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+        video.videoWidth > 0 && video.videoHeight > 0
+      const info = root?.querySelector<HTMLElement>('.info') ?? null
+      const target = videoReady ? video : info
+      const rect = target?.getBoundingClientRect() ?? null
+      const payload = createPipStatePayload({
+        active,
+        videoReady,
+        videoWidth: video?.videoWidth ?? 0,
+        videoHeight: video?.videoHeight ?? 0,
+        videoRect: videoReady && rect ? rect : null,
+        fallbackRect: !videoReady && rect ? rect : null,
+        viewportWidth: window.innerWidth
+      })
+      nativeBridge.setPipState(payload).catch(() => {})
+    }
+
+    const scheduleSync = () => {
+      if (disposed || frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        sync()
+      })
+    }
+
+    const updateObservers = () => {
+      resizeObserver?.disconnect()
+      const root = document.querySelector<HTMLElement>('.call')
+      const video = root?.querySelector<HTMLVideoElement>('video.remote')
+      const info = root?.querySelector<HTMLElement>('.info')
+      if (root) resizeObserver?.observe(root)
+      if (video) resizeObserver?.observe(video)
+      if (info) resizeObserver?.observe(info)
+      scheduleSync()
+    }
+
+    const onMediaReady = () => updateObservers()
+    const onPipModeChanged = (event: {inPip: boolean; transitioning: boolean}) => {
+      document.documentElement.classList.toggle('android-pip', event.inPip || event.transitioning)
+      scheduleSync()
+    }
+
+    void nativeBridge.addListener('pipModeChanged', onPipModeChanged).then(handle => {
+      if (disposed) void handle.remove()
+      else modeListener = handle
+    }).catch(() => {})
+
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(scheduleSync)
+    }
+    if (typeof MutationObserver !== 'undefined') {
+      mutationObserver = new MutationObserver(updateObservers)
+      const root = document.querySelector<HTMLElement>('.call')
+      if (root) mutationObserver.observe(root, {childList: true, subtree: true})
+    }
+
+    document.addEventListener('loadedmetadata', onMediaReady, true)
+    document.addEventListener('loadeddata', onMediaReady, true)
+    document.addEventListener('playing', onMediaReady, true)
+    document.addEventListener('emptied', onMediaReady, true)
+    window.addEventListener('resize', updateObservers)
+    updateObservers()
+
+    syncPipRef.current = scheduleSync
+    return () => {
+      disposed = true
+      if (frame) cancelAnimationFrame(frame)
+      modeListener?.remove().catch(() => {})
+      resizeObserver?.disconnect()
+      mutationObserver?.disconnect()
+      document.removeEventListener('loadedmetadata', onMediaReady, true)
+      document.removeEventListener('loadeddata', onMediaReady, true)
+      document.removeEventListener('playing', onMediaReady, true)
+      document.removeEventListener('emptied', onMediaReady, true)
+      window.removeEventListener('resize', updateObservers)
+      document.documentElement.classList.remove('android-pip')
+      syncPipRef.current = () => {}
+      nativeBridge.setPipState({
+        active: false, width: 1, height: 1,
+        left: 0, top: 0, right: 0, bottom: 0, viewportWidth: window.innerWidth
+      }).catch(() => {})
+    }
+  }, [])
+
+  useEffect(() => {
+    syncPipRef.current()
+  }, [s.phase, s.remote, remoteHasVideo])
+
   const label =
     s.phase === 'incoming'
       ? `Incoming ${s.video ? 'video' : 'voice'} call`
@@ -67,7 +177,12 @@ export default function CallOverlay({space}: {space: Space}) {
           : 'Connecting…'
 
   return (
-    <div className="call" onClick={() => remoteHasVideo && setHud(h => !h)}>
+    <div
+      className="call"
+      data-pip-video={remoteHasVideo ? 'true' : 'false'}
+      data-pip-phase={s.phase}
+      onClick={() => remoteHasVideo && setHud(h => !h)}
+    >
       {s.remote && <MediaEl stream={s.remote} video={remoteHasVideo} className="remote" />}
       {localHasVideo && <MediaEl stream={s.local} muted video className={cx('local', s.facing === 'environment' && 'env')} />}
 
