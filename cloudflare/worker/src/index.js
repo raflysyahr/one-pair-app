@@ -1,5 +1,4 @@
 const encoder = new TextEncoder()
-const decoder = new TextDecoder()
 const OAUTH_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging'
 const JWT_GRANT = 'urn:ietf:params:oauth:grant-type:jwt-bearer'
 
