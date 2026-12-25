@@ -330,9 +330,12 @@ public class OnePairNativePlugin extends Plugin {
         Context ctx = getContext();
         Intent intent;
         NotificationManager manager = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (!NotificationManagerCompat.from(ctx).areNotificationsEnabled()) {
+        if (!NotificationManagerCompat.from(ctx).areNotificationsEnabled() && Build.VERSION.SDK_INT >= 26) {
             intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.getPackageName());
+        } else if (!NotificationManagerCompat.from(ctx).areNotificationsEnabled()) {
+            intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(Uri.parse("package:" + ctx.getPackageName()));
         } else if (Build.VERSION.SDK_INT >= 34 && manager != null && !manager.canUseFullScreenIntent()) {
             intent = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT);
             intent.setData(Uri.parse("package:" + ctx.getPackageName()));
