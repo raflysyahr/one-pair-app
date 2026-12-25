@@ -106,6 +106,8 @@ jobs:
         run: npx vitest run tests/location-fallback.test.ts --reporter=verbose
       - name: Live location startup regression tests
         run: npx vitest run tests/live-location-start.test.ts --reporter=verbose
+      - name: FCM pair-topic derivation and call wake-up request tests
+        run: npx vitest run tests/fcm-topics.test.ts tests/fcm-call-wakeup.test.ts --reporter=verbose
       - name: Full regression test suite
         run: npx vitest run --reporter=dot
       - name: TypeScript typecheck
