@@ -240,6 +240,10 @@ export class CallController {
     if (!local || local.getVideoTracks().length || this.state.phase !== 'active') return
     const generation = ++this.mediaGeneration
     try {
+      // On Android, promote the existing microphone foreground service to CAMERA
+      // before requesting camera access. Requesting getUserMedia first can fail
+      // when the app is backgrounded because Android checks while-in-use access.
+      if (nativeBridge) await nativeBridge.startKeepAlive({callAudio: true, callVideo: true})
       const cam = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'user'}})
       const track = cam.getVideoTracks()[0]
       if (!track) { cam.getTracks().forEach(t => t.stop()); return }
@@ -251,8 +255,10 @@ export class CallController {
       this.space.rtc()?.addTrack(track, local)
       this.set({video: true, camOff: false, local: new MediaStream(local.getTracks())})
       this.setServiceForCall(true)
-    } catch {
-      /* camera denied */
+    } catch (e) {
+      if (generation === this.mediaGeneration && this.state.phase === 'active') {
+        this.set({error: `Couldn't enable video: ${(e as Error).message || 'camera access unavailable'}`})
+      }
     }
   }
 
