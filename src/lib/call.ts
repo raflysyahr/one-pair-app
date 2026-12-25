@@ -209,8 +209,10 @@ export class CallController {
 
   hangup() {
     if (this.state.phase === 'idle') return
+    const wasPending = !!this.pendingStart
     this.space.sendCallSignal({t: this.state.phase === 'outgoing' ? 'cancel' : 'end', id: this.state.id})
     this.finish()
+    if (wasPending) this.set({error: ''})
   }
 
   toggleMute() {
