@@ -1,3 +1,6 @@
+- Fix Android camera foreground-service promotion before requesting camera access when upgrading an active audio call to video; restore microphone-only service if camera upgrade fails.
+- Add a compact top-of-screen partner-disconnected banner with a manual Reconnect action that bypasses automatic retry backoff.
+
 # Changelog
 
 - Queue incoming-call notification Answer/Decline actions briefly when the app is reconnecting, then apply them once the matching incoming-call state is available. Expire stale actions after 20 seconds.
