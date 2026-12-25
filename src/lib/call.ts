@@ -257,6 +257,8 @@ export class CallController {
       this.setServiceForCall(true)
     } catch (e) {
       if (generation === this.mediaGeneration && this.state.phase === 'active') {
+        // If camera acquisition failed after promotion, return to microphone-only service.
+        this.setServiceForCall(true)
         this.set({error: `Couldn't enable video: ${(e as Error).message || 'camera access unavailable'}`})
       }
     }
