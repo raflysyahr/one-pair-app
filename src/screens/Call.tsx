@@ -6,7 +6,7 @@ import {cx, fmtDuration} from '../lib/util'
 import {onAppVisibility} from '../lib/platform'
 
 const MediaEl = ({stream, muted, className, video}: {stream: MediaStream | null; muted?: boolean; className?: string; video: boolean}) => {
-  const ref = useRef<HTMLMediaElement | null>(null)
+  const ref = useRef<HTMLVideoElement & HTMLAudioElement>(null)
   useEffect(() => {
     const el = ref.current
     if (!el) return
