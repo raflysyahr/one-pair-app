@@ -1,3 +1,6 @@
+- Await Trystero's asynchronous peer negotiation when upgrading an active audio call to video, and roll back the new camera track if negotiation fails.
+- Retry call media-element playback when Android returns from the background or a new remote track becomes available.
+
 - Fix Android camera foreground-service promotion before requesting camera access when upgrading an active audio call to video; restore microphone-only service if camera upgrade fails.
 - Add a compact top-of-screen partner-disconnected banner with a manual Reconnect action that bypasses automatic retry backoff.
 
