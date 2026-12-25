@@ -2,6 +2,7 @@ import {identity} from './identity'
 import {nativeBridge} from './native'
 import {hkdfHex} from './crypto'
 import {fromB64} from './util'
+import {onAppVisibility} from './platform'
 
 /** Must match the Cloudflare Worker HKDF-SHA256 derivation exactly. */
 export const fcmTopicForPairSecret = async (secret: string, deviceId: string) => {
@@ -56,5 +57,7 @@ export const initFcmTopics = () => {
     queue = queue.then(syncTopics).catch(() => {})
   }
   identity.subscribe(enqueue)
+  window.addEventListener('online', enqueue)
+  onAppVisibility(hidden => { if (!hidden) enqueue() })
   enqueue()
 }
