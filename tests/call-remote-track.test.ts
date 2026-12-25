@@ -41,6 +41,34 @@ describe('remote call media tracks', () => {
     controller.destroy()
   })
 
+  it('waits for and reports a failed outgoing media negotiation', async () => {
+    const local = {} as MediaStream
+    const addStream = vi.fn(() => [Promise.reject(new Error('negotiation failed'))])
+    const space = {
+      bump: vi.fn(),
+      peerProfile: () => ({name: 'Partner', emoji: '💫'}),
+      rtc: () => ({addStream})
+    } as unknown as Space
+    const controller = new CallController(space)
+    controller.state = {
+      ...controller.state,
+      phase: 'outgoing',
+      id: 'call-1',
+      video: true,
+      local
+    }
+
+    controller.onSignal({t: 'accept', id: 'call-1'})
+
+    await vi.waitFor(() => {
+      expect(addStream).toHaveBeenCalledWith(local)
+      expect(controller.state.error).toContain('negotiation failed')
+    })
+
+    controller.state = {...controller.state, phase: 'idle'}
+    controller.destroy()
+  })
+
   it('ignores a remote track that has already ended', () => {
     const space = {
       bump: vi.fn(),
