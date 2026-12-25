@@ -14,7 +14,30 @@ export const fcmTopicForPairSecret = async (secret: string, deviceId: string) =>
 
 let initialized = false
 let queue = Promise.resolve()
+const TOPICS_STORAGE_KEY = 'onepair.fcmTopics'
 const subscribed = new Map<string, string>()
+
+const loadSubscribedTopics = () => {
+  try {
+    const stored = JSON.parse(localStorage.getItem(TOPICS_STORAGE_KEY) || '{}') as Record<string, unknown>
+    for (const [pairId, topic] of Object.entries(stored)) {
+      if (pairId && typeof topic === 'string' && /^onepair_[0-9a-f]{64}$/.test(topic)) {
+        subscribed.set(pairId, topic)
+      persistSubscribedTopics()
+      }
+    }
+  } catch {
+    // A corrupt optional topic cache must not block app startup.
+  }
+}
+
+const persistSubscribedTopics = () => {
+  try {
+    localStorage.setItem(TOPICS_STORAGE_KEY, JSON.stringify(Object.fromEntries(subscribed)))
+  } catch {
+    // Topic cache is only for best-effort cleanup; subscriptions still work in memory.
+  }
+}
 
 const syncTopics = async () => {
   if (!nativeBridge) return
@@ -33,6 +56,7 @@ const syncTopics = async () => {
     try {
       await nativeBridge.unsubscribeFromTopic({topic})
       subscribed.delete(pairId)
+      persistSubscribedTopics()
     } catch {
       // Keep the old entry so a later identity change can retry.
     }
@@ -53,6 +77,7 @@ const syncTopics = async () => {
 export const initFcmTopics = () => {
   if (!nativeBridge || initialized) return
   initialized = true
+  loadSubscribedTopics()
   const enqueue = () => {
     queue = queue.then(syncTopics).catch(() => {})
   }
