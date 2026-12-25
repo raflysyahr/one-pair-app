@@ -653,3 +653,47 @@ h3 { font-size: 15px; font-weight: 650; }
 .chat .composer { padding-bottom: max(var(--safe-bottom), 12px); }
 [data-kb] .app .chat { padding-bottom: 0; }
 [data-kb] .app .chat .composer { padding-bottom: 8px; }
+
+
+/* Partner connection recovery banner */
+.connection-banner {
+  position: fixed;
+  z-index: 1000;
+  top: calc(var(--safe-top) + 8px);
+  left: 12px;
+  right: 12px;
+  width: min(560px, calc(100% - 24px));
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  color: var(--text);
+  background: color-mix(in oklab, var(--surface) 88%, transparent);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+}
+.connection-banner > svg { flex: 0 0 auto; color: var(--bad); }
+.connection-banner-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; line-height: 1.3; }
+.connection-banner-copy strong { font-size: 13px; }
+.connection-banner-copy span { color: var(--text-2); font-size: 11.5px; }
+.connection-banner-action {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 11px;
+  color: var(--accent-ink);
+  background: var(--accent);
+  font-size: 12px;
+  font-weight: 650;
+}
+.connection-banner-action:disabled { opacity: .72; }
+.connection-banner-action .spin { animation: connection-spin .9s linear infinite; }
+@keyframes connection-spin { to { transform: rotate(360deg); } }
