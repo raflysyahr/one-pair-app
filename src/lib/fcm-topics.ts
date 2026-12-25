@@ -4,8 +4,12 @@ import {hkdfHex} from './crypto'
 import {fromB64} from './util'
 
 /** Must match the Cloudflare Worker HKDF-SHA256 derivation exactly. */
-export const fcmTopicForPairSecret = async (secret: string) =>
-  `onepair_${await hkdfHex(fromB64(secret), 'fcm-topic', 32)}`
+export const fcmTopicForPairSecret = async (secret: string, deviceId: string) => {
+  if (typeof deviceId !== 'string' || !deviceId || deviceId.length > 128 || /[\\u0000-\\u001f\\u007f]/.test(deviceId)) {
+    throw new Error('Invalid FCM recipient device ID')
+  }
+  return `onepair_${await hkdfHex(fromB64(secret), `fcm-topic:${deviceId}`, 32)}`
+}
 
 let initialized = false
 let queue = Promise.resolve()
@@ -13,11 +17,11 @@ const subscribed = new Map<string, string>()
 
 const syncTopics = async () => {
   if (!nativeBridge) return
-  const pairs = identity.get().pairs
+  const {pairs, deviceId} = identity.get()
   const desired = new Map<string, string>()
   await Promise.all(pairs.map(async pair => {
     try {
-      desired.set(pair.id, await fcmTopicForPairSecret(pair.secret))
+      desired.set(pair.id, await fcmTopicForPairSecret(pair.secret, deviceId))
     } catch {
       // Invalid local pair data must not prevent other subscriptions from syncing.
     }
