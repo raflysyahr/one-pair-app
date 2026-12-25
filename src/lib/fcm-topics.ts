@@ -23,7 +23,6 @@ const loadSubscribedTopics = () => {
     for (const [pairId, topic] of Object.entries(stored)) {
       if (pairId && typeof topic === 'string' && /^onepair_[0-9a-f]{64}$/.test(topic)) {
         subscribed.set(pairId, topic)
-      persistSubscribedTopics()
       }
     }
   } catch {
@@ -67,6 +66,7 @@ const syncTopics = async () => {
     try {
       await nativeBridge.subscribeToTopic({topic})
       subscribed.set(pairId, topic)
+      persistSubscribedTopics()
     } catch {
       // FCM setup is best-effort; P2P and ntfy remain independent.
     }
