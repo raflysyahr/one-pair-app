@@ -53,8 +53,9 @@ export class CallController {
   private flipGeneration = 0
   private removeVisibilityListener: () => void
   private removeSpaceListener: () => void
-  private pendingStart: {id: string; video: boolean} | null = null
+  private pendingStart: {id: string; video: boolean; ntfySent: boolean} | null = null
   private pendingStartTimeout?: ReturnType<typeof setTimeout>
+  private pendingNtfyFallbackTimeout?: ReturnType<typeof setTimeout>
 
   constructor(space: Space) {
     this.space = space
@@ -120,19 +121,29 @@ export class CallController {
     this.set({...IDLE, phase: 'outgoing', id, video, outgoing: true})
 
     if (!this.space.online) {
-      const pending = {id, video}
+      const pending = {id, video, ntfySent: false}
       this.pendingStart = pending
       const name = this.space.peerProfile().name
+      const fallbackToNtfy = () => {
+        if (this.pendingStart !== pending || this.space.online || pending.ntfySent) return
+        pending.ntfySent = true
+        void pingPartner(this.space, `📞 ${identity.get().profile.name || 'Your pair'} is trying to call you`, true)
+      }
       this.set({error: `Connecting to ${name}…`})
       this.pendingStartTimeout = setTimeout(() => {
         if (this.pendingStart !== pending) return
         this.set({error: `${name} did not reconnect within 45 seconds. Call cancelled.`})
         this.finish(true)
       }, RING_TIMEOUT)
-      // FCM is independent of the optional ntfy setting. The receiver will reconnect
-      // after its native incoming-call notification wakes/opens OnePair.
+      // FCM is primary. If it fails, use ntfy immediately; if FCM accepts but
+      // the peer still has not reconnected, use ntfy as a delayed delivery fallback.
+      this.pendingNtfyFallbackTimeout = setTimeout(fallbackToNtfy, 10_000)
       void sendFcmCallWakeup(this.space, video).then(sent => {
-        if (!sent) void pingPartner(this.space, `📞 ${identity.get().profile.name || 'Your pair'} is trying to call you`, true)
+        if (!sent) {
+          clearTimeout(this.pendingNtfyFallbackTimeout)
+          this.pendingNtfyFallbackTimeout = undefined
+          fallbackToNtfy()
+        }
       })
       void this.space.reconnect(true).catch(() => {})
       return
@@ -147,6 +158,8 @@ export class CallController {
     this.pendingStart = null
     clearTimeout(this.pendingStartTimeout)
     this.pendingStartTimeout = undefined
+    clearTimeout(this.pendingNtfyFallbackTimeout)
+    this.pendingNtfyFallbackTimeout = undefined
     await this.beginOutgoing(pending.id, pending.video)
   }
 
@@ -405,6 +418,8 @@ export class CallController {
     this.pendingStart = null
     clearTimeout(this.pendingStartTimeout)
     this.pendingStartTimeout = undefined
+    clearTimeout(this.pendingNtfyFallbackTimeout)
+    this.pendingNtfyFallbackTimeout = undefined
     this.mediaGeneration++
     this.flipGeneration++
     this.flipping = false
