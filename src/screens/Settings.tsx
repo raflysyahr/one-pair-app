@@ -327,6 +327,31 @@ const Connection = () => {
     return onAppVisibility(h => !h && check())
   }, [s.keepAlive])
 
+  const [callAlerts, setCallAlerts] = useState<{
+    notificationsEnabled: boolean
+    fullScreenIntentAllowed: boolean
+    callChannelEnabled: boolean
+    callChannelHighPriority: boolean
+    ready: boolean
+  } | null>(null)
+  useEffect(() => {
+    if (!nativeBridge) return
+    let active = true
+    const check = () => nativeBridge!.callAlertStatus().then(status => {
+      if (active) setCallAlerts(status)
+    }).catch(() => {
+      if (active) setCallAlerts(null)
+    })
+    check()
+    const removeVisibility = onAppVisibility(hidden => {
+      if (!hidden) check()
+    })
+    return () => {
+      active = false
+      removeVisibility()
+    }
+  }, [])
+
   const run = async () => {
     setTest('Testing…')
     try {
@@ -380,6 +405,40 @@ const Connection = () => {
               </button>
             )}
           </Row>
+        </div>
+      )}
+
+      {nativeBridge && (
+        <div className="card" style={{marginTop: 14}}>
+          <h3>Incoming call alerts</h3>
+          <p className="tiny muted">
+            Android shows an expanded call notification while the screen is unlocked. A full-screen call screen is shown when the screen is locked or off, provided Android allows full-screen access and the incoming-call notification channel is enabled at High priority. Keep background reachability enabled above to receive calls while OnePair is outside the app.
+          </p>
+          {callAlerts ? (
+            <>
+              <Row title="App notifications" sub={callAlerts.notificationsEnabled ? 'Allowed' : 'Blocked in Android settings'}>
+                <span className={cx('tiny', callAlerts.notificationsEnabled ? 'muted' : '')}>{callAlerts.notificationsEnabled ? '✓' : '!'}</span>
+              </Row>
+              <Row title="Full-screen access" sub={callAlerts.fullScreenIntentAllowed ? 'Allowed' : 'Not allowed'}>
+                <span className="tiny">{callAlerts.fullScreenIntentAllowed ? '✓' : '!'}</span>
+              </Row>
+              <Row title="Incoming-call channel" sub={!callAlerts.callChannelEnabled ? 'Blocked' : callAlerts.callChannelHighPriority ? 'Enabled · High priority' : 'Enabled · Priority too low'}>
+                <span className="tiny">{callAlerts.callChannelEnabled && callAlerts.callChannelHighPriority ? '✓' : '!'}</span>
+              </Row>
+              <div className="tiny muted" style={{marginTop: 8}}>
+                {callAlerts.ready ? 'Android call alert settings look ready.' : 'One or more Android settings may prevent the full-screen call screen from appearing.'}
+              </div>
+            </>
+          ) : (
+            <div className="tiny muted">Could not read Android call alert settings.</div>
+          )}
+          <button
+            className="btn ghost sm block"
+            style={{marginTop: 12}}
+            onClick={() => nativeBridge!.openCallAlertSettings().catch(() => toast({title: 'Could not open Android call settings'}))}
+          >
+            {callAlerts?.ready ? 'Review Android call settings' : 'Fix incoming-call settings'}
+          </button>
         </div>
       )}
 
