@@ -3,11 +3,31 @@ import {Mic, MicOff, Phone, PhoneOff, SwitchCamera, Video, VideoOff} from 'lucid
 import {Avatar} from '../components/ui'
 import type {Space} from '../lib/space'
 import {cx, fmtDuration} from '../lib/util'
+import {onAppVisibility} from '../lib/platform'
 
 const MediaEl = ({stream, muted, className, video}: {stream: MediaStream | null; muted?: boolean; className?: string; video: boolean}) => {
   const ref = useRef<HTMLVideoElement & HTMLAudioElement>(null)
   useEffect(() => {
-    if (ref.current && ref.current.srcObject !== stream) ref.current.srcObject = stream
+    const el = ref.current
+    if (!el) return
+    if (el.srcObject !== stream) el.srcObject = stream
+    const resumePlayback = () => {
+      if (el.srcObject === stream && stream && !el.paused) return
+      if (el.srcObject === stream && stream) void el.play().catch(() => {})
+    }
+    // Android WebView can suspend HTML media playback while the Activity is backgrounded.
+    // Retry playback when OnePair returns to the foreground and when a new track arrives.
+    const removeVisibilityListener = onAppVisibility(hidden => {
+      if (!hidden) resumePlayback()
+    })
+    stream?.addEventListener('addtrack', resumePlayback)
+    stream?.getTracks().forEach(track => track.addEventListener('unmute', resumePlayback))
+    resumePlayback()
+    return () => {
+      removeVisibilityListener()
+      stream?.removeEventListener('addtrack', resumePlayback)
+      stream?.getTracks().forEach(track => track.removeEventListener('unmute', resumePlayback))
+    }
   }, [stream])
   return video ? <video ref={ref} className={className} autoPlay playsInline muted={muted} /> : <audio ref={ref} autoPlay muted={muted} />
 }
