@@ -56,6 +56,7 @@ export class CallController {
   private pendingStart: {id: string; video: boolean; ntfySent: boolean} | null = null
   private pendingStartTimeout?: ReturnType<typeof setTimeout>
   private pendingNtfyFallbackTimeout?: ReturnType<typeof setTimeout>
+  private outgoingMediaStartingId: string | null = null
 
   constructor(space: Space) {
     this.space = space
@@ -75,6 +76,9 @@ export class CallController {
       if (!hidden) {
         const pending = this.pendingStart
         if (pending && this.space.online) void this.resumePendingStart(pending)
+        else if (this.state.phase === 'outgoing' && !this.state.local && this.space.online) {
+          void this.beginOutgoing(this.state.id, this.state.video)
+        }
       }
     })
     this.removeSpaceListener = this.space.subscribe(() => {
@@ -164,12 +168,14 @@ export class CallController {
   }
 
   private async beginOutgoing(id: string, video: boolean) {
-    if (this.state.phase !== 'outgoing' || this.state.id !== id || !this.space.online) return
+    if (this.state.phase !== 'outgoing' || this.state.id !== id || !this.space.online ||
+        isAppHidden() || this.outgoingMediaStartingId === id) return
+    this.outgoingMediaStartingId = id
     const generation = ++this.mediaGeneration
     try {
       const local = await withSystemUi(() => this.getMedia(video))
       if (generation !== this.mediaGeneration || this.state.phase !== 'outgoing' ||
-          this.state.id !== id || !this.space.online) {
+          this.state.id !== id || !this.space.online || isAppHidden()) {
         local.getTracks().forEach(t => t.stop())
         return
       }
@@ -186,6 +192,8 @@ export class CallController {
       if (generation === this.mediaGeneration && this.state.phase === 'outgoing' && this.state.id === id) {
         this.set({...IDLE, error: `Couldn't access ${video ? 'camera/microphone' : 'microphone'}: ${(e as Error).message}`})
       }
+    } finally {
+      if (this.outgoingMediaStartingId === id) this.outgoingMediaStartingId = null
     }
   }
 
@@ -398,6 +406,7 @@ export class CallController {
     // intent that is still waiting for its first authenticated peer session.
     if (this.pendingStart) return
     // Also invalidate permission prompts that are still pending before a call UI exists.
+    this.outgoingMediaStartingId = null
     this.mediaGeneration++
     this.flipGeneration++
     if (this.state.phase !== 'idle') this.finish()
