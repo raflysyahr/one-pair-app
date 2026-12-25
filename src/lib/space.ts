@@ -408,6 +408,12 @@ export class Space {
       if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId || !sessionGuard.authorize(peerId, generation, 'media') || !protocol.isOnline(peerId, generation)) return
       this.call.onRemoteStream(stream)
     }
+    // Track-level events are required for tracks added after the initial stream,
+    // e.g. switching an established audio call to video.
+    room.onPeerTrack = (track, stream, peerId) => {
+      if (!this.isCurrentConnection(generation) || !admission.isActive(peerId) || peerId !== this.peerId || !sessionGuard.authorize(peerId, generation, 'media') || !protocol.isOnline(peerId, generation)) return
+      this.call.onRemoteTrack(track, stream)
+    }
   }
 
   /** Called when the partner re-paired from a new install (same space, new device id). */
