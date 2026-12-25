@@ -17,6 +17,7 @@ public final class OnePairFirebaseMessagingService extends FirebaseMessagingServ
 
         String pairId = data.get("pairId");
         if (pairId == null || pairId.isEmpty() || pairId.length() > 128) return;
+        if (!OnePairNativePlugin.isActivePair(getApplicationContext(), pairId)) return;
 
         String callerName = data.get("callerName");
         if (callerName == null || callerName.trim().isEmpty()) callerName = "Your pair";
