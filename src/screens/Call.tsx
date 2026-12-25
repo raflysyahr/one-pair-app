@@ -65,7 +65,8 @@ export default function CallOverlay({space}: {space: Space}) {
   // Android PiP displays the same WebView and remote <video> element used by the full-screen call.
   // An active audio call is also PiP-eligible: the partner avatar is shown until video arrives.
   useEffect(() => {
-    if (!nativeBridge) return
+    const pipBridge = nativeBridge
+    if (!pipBridge) return
     let disposed = false
     let frame = 0
     let modeListener: {remove: () => Promise<void>} | undefined
@@ -93,7 +94,7 @@ export default function CallOverlay({space}: {space: Space}) {
         fallbackRect: !videoReady && rect ? rect : null,
         viewportWidth: window.innerWidth
       })
-      nativeBridge.setPipState(payload).catch(() => {})
+      pipBridge.setPipState(payload).catch(() => {})
     }
 
     const scheduleSync = () => {
@@ -121,7 +122,7 @@ export default function CallOverlay({space}: {space: Space}) {
       scheduleSync()
     }
 
-    void nativeBridge.addListener('pipModeChanged', onPipModeChanged).then(handle => {
+    void pipBridge.addListener('pipModeChanged', onPipModeChanged).then(handle => {
       if (disposed) void handle.remove()
       else modeListener = handle
     }).catch(() => {})
@@ -156,7 +157,7 @@ export default function CallOverlay({space}: {space: Space}) {
       window.removeEventListener('resize', updateObservers)
       document.documentElement.classList.remove('android-pip')
       syncPipRef.current = () => {}
-      nativeBridge.setPipState({
+      pipBridge.setPipState({
         active: false, width: 1, height: 1,
         left: 0, top: 0, right: 0, bottom: 0, viewportWidth: window.innerWidth
       }).catch(() => {})
