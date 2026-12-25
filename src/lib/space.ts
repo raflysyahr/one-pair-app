@@ -459,8 +459,10 @@ export class Space {
     this.bump()
   }
 
-  async reconnect() {
+  async reconnect(force = false) {
     if (this.reconnectPromise) return this.reconnectPromise
+    // A user-initiated retry should not be blocked by automatic reconnect backoff.
+    if (force) this.reconnectBackoff.reset()
     if (!this.reconnectBackoff.tryAcquire()) return
     const pending = (async () => {
       await this.disconnect()
