@@ -16,7 +16,7 @@ const base64Url = bytes => {
   const data = typeof bytes === 'string' ? encoder.encode(bytes) : bytes
   let binary = ''
   for (let i = 0; i < data.length; i++) binary += String.fromCharCode(data[i])
-  return btoa(binary).replace(/=/g, '').replace(/\\+/g, '-').replace(/\\//g, '_')
+  return btoa(binary).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
 }
 
 const bytesToBase64 = bytes => {
@@ -31,7 +31,7 @@ const isCleanId = value =>
   typeof value === 'string' &&
   value.length >= 1 &&
   value.length <= 128 &&
-  !/[\\u0000-\\u001f\\u007f]/.test(value)
+  !/[\u0000-\u001f\u007f]/.test(value)
 
 const decodePairSecret = value => {
   if (typeof value !== 'string' || value.length > 128 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) {
@@ -65,7 +65,7 @@ const getSigningKey = async serviceAccount => {
   const pem = fingerprint
     .replace('-----BEGIN PRIVATE KEY-----', '')
     .replace('-----END PRIVATE KEY-----', '')
-    .replace(/\\s/g, '')
+    .replace(/\s/g, '')
   const der = Uint8Array.from(atob(pem), char => char.charCodeAt(0))
   const key = await crypto.subtle.importKey(
     'pkcs8',
@@ -158,7 +158,7 @@ const sendCall = async (request, env) => {
     return json({ok: false, error: 'invalid_request'}, 400)
   }
 
-  const callerName = body.callerName.trim().replace(/[\\u0000-\\u001f\\u007f]/g, '').slice(0, 80) || 'Your pair'
+  const callerName = body.callerName.trim().replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 80) || 'Your pair'
   try {
     const topic = await deriveTopic(pairSecret, body.recipientDevice)
     const serviceAccount = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON || '{}')
