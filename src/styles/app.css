@@ -697,3 +697,86 @@ h3 { font-size: 15px; font-weight: 650; }
 .connection-banner-action:disabled { opacity: .72; }
 .connection-banner-action .spin { animation: connection-spin .9s linear infinite; }
 @keyframes connection-spin { to { transform: rotate(360deg); } }
+
+
+/* Android Picture-in-Picture: keep the existing WebRTC video element, hide app chrome. */
+html.android-pip,
+html.android-pip body,
+html.android-pip #root {
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+  background: #000 !important;
+}
+html.android-pip .wallpaper,
+html.android-pip .wallpaper-dim,
+html.android-pip .fx-layer,
+html.android-pip .toasts {
+  display: none !important;
+}
+html.android-pip .app {
+  width: 100% !important;
+  max-width: none !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+  border: 0 !important;
+  background: #000 !important;
+  display: block !important;
+}
+html.android-pip .app > :not(.call) {
+  display: none !important;
+}
+html.android-pip .call {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  display: grid !important;
+  place-items: center !important;
+  background: #000 !important;
+}
+html.android-pip .call .remote {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+  background: #000 !important;
+}
+html.android-pip .call .local,
+html.android-pip .call .controls {
+  display: none !important;
+}
+html.android-pip .call[data-pip-video='true'] .info {
+  display: none !important;
+}
+html.android-pip .call[data-pip-video='false'] .info {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  padding: 12px !important;
+  display: flex !important;
+  justify-content: center !important;
+  align-items: center !important;
+  gap: 6px !important;
+  opacity: 1 !important;
+  text-align: center !important;
+  background: #17121b !important;
+  text-shadow: none !important;
+}
+html.android-pip .call[data-pip-video='false'] .info h1 {
+  margin: 0 !important;
+  font-size: 14px !important;
+}
+html.android-pip .call[data-pip-video='false'] .info > div:last-child {
+  font-size: 10px !important;
+  opacity: .75 !important;
+}
