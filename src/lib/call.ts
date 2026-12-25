@@ -429,6 +429,7 @@ export class CallController {
     this.pendingStartTimeout = undefined
     clearTimeout(this.pendingNtfyFallbackTimeout)
     this.pendingNtfyFallbackTimeout = undefined
+    this.outgoingMediaStartingId = null
     this.mediaGeneration++
     this.flipGeneration++
     this.flipping = false
