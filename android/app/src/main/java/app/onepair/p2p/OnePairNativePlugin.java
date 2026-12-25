@@ -332,10 +332,6 @@ public class OnePairNativePlugin extends Plugin {
         }
         try {
             org.json.JSONArray values = new org.json.JSONArray(encoded);
-            if (values.length() > 64) {
-                call.reject("Too many active pairs");
-                return;
-            }
             Set<String> active = new HashSet<>();
             for (int i = 0; i < values.length(); i++) {
                 Object value = values.opt(i);
@@ -344,7 +340,12 @@ public class OnePairNativePlugin extends Plugin {
                     return;
                 }
                 String id = (String) value;
-                if (id.isEmpty() || id.length() > 128 || id.matches(".*[\\\\x00-\\\\x1F\\\\x7F].*")) {
+                boolean invalid = id.isEmpty() || id.length() > 128;
+                for (int j = 0; !invalid && j < id.length(); j++) {
+                    char ch = id.charAt(j);
+                    invalid = ch < 0x20 || ch == 0x7f;
+                }
+                if (invalid) {
                     call.reject("Invalid active pair ID");
                     return;
                 }
