@@ -21,8 +21,33 @@ public class MainActivity extends BridgeActivity {
     private boolean pipReady = false;
     private PictureInPictureParams pipParams;
 
+    private boolean isIncomingCallIntent(Intent intent) {
+        if (intent == null) return false;
+        String action = intent.getStringExtra(OnePairNativePlugin.EXTRA_CALL_ACTION);
+        return "show".equals(action) || "answer".equals(action);
+    }
+
+    /**
+     * Apply lock-screen visibility before Capacitor creates and draws the WebView.
+     * A full-screen incoming-call PendingIntent must not first render behind the keyguard.
+     */
+    private void prepareIncomingCallWindow(Intent intent) {
+        if (!isIncomingCallIntent(intent)) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+        } else {
+            getWindow().addFlags(
+                android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                    | android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                    | android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            );
+        }
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        prepareIncomingCallWindow(getIntent());
         registerPlugin(OnePairNativePlugin.class);
         super.onCreate(savedInstanceState);
         OnePairNativePlugin.handleIntent(this, getIntent());
@@ -30,6 +55,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onNewIntent(Intent intent) {
+        prepareIncomingCallWindow(intent);
         super.onNewIntent(intent);
         OnePairNativePlugin.handleIntent(this, intent);
     }
