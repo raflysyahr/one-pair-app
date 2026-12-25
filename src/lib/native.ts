@@ -6,6 +6,8 @@ type OnePairNative = {
   show(o: {id: number; title: string; body: string; route?: string}): Promise<void>
   showCall(o: {name: string; video: boolean; pairId: string}): Promise<void>
   cancelCall(): Promise<void>
+  subscribeToTopic(o: {topic: string}): Promise<void>
+  unsubscribeFromTopic(o: {topic: string}): Promise<void>
   clearMessages(): Promise<void>
   startKeepAlive(o?: {callAudio?: boolean; callVideo?: boolean; preserveCallMedia?: boolean}): Promise<void>
   stopKeepAlive(): Promise<void>
