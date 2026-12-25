@@ -1,7 +1,20 @@
 import {describe, expect, it} from 'vitest'
-import {createPipStatePayload} from '../src/lib/call-pip'
+import {createPipStatePayload, isCallPipEligible} from '../src/lib/call-pip'
 
 describe('Android call PiP geometry', () => {
+
+  it('keeps video PiP eligible while the caller is ringing in the background', () => {
+    expect(isCallPipEligible('outgoing', true)).toBe(true)
+    expect(isCallPipEligible('active', true)).toBe(true)
+    expect(isCallPipEligible('incoming', true)).toBe(false)
+    expect(isCallPipEligible('idle', true)).toBe(false)
+  })
+
+  it('does not create an outgoing PiP window for a voice-only ring', () => {
+    expect(isCallPipEligible('outgoing', false)).toBe(false)
+    expect(isCallPipEligible('active', false)).toBe(true)
+  })
+
   it('uses the live remote video dimensions and its visible rectangle', () => {
     expect(createPipStatePayload({
       active: true,
