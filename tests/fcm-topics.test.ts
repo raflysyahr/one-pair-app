@@ -5,7 +5,7 @@ import {fcmTopicForPairSecret} from '../src/lib/fcm-topics'
 
 describe('pair-derived FCM topic', () => {
   it('matches the Worker HKDF-SHA256 salt, info and 32-byte output', async () => {
-    const secret = Buffer.from('onepair test pair secret 32 bytes!!')
+    const secret = Buffer.from('0123456789abcdef0123456789abcdef')
     const encoded = secret.toString('base64')
     const deviceId = 'peer-device-123'
     const expected = Buffer.from(
