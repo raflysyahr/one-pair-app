@@ -324,6 +324,15 @@ export class CallController {
     else this.pendingRemote = stream
   }
 
+  /** A video/audio track can be added to an existing stream after the initial stream event. */
+  onRemoteTrack(track: MediaStreamTrack, stream: MediaStream) {
+    if (track.readyState === 'ended') return
+    // Always publish a state update: Trystero may reuse the same MediaStream object
+    // when a new track is attached, but React still needs to re-evaluate video tracks.
+    if (this.state.phase === 'active') this.set({remote: stream})
+    else this.pendingRemote = stream
+  }
+
   onPeerLeft() {
     // Also invalidate permission prompts that are still pending before a call UI exists.
     this.mediaGeneration++
