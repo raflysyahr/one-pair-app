@@ -52,3 +52,7 @@ export const createPipStatePayload = (input: {
     viewportWidth: finitePositive(input.viewportWidth, 1)
   }
 }
+
+/** Keep video-call PiP ready while the caller is still ringing so answering remotely can update it in place. */
+export const isCallPipEligible = (phase: 'idle' | 'outgoing' | 'incoming' | 'active', video: boolean) =>
+  phase === 'active' || (phase === 'outgoing' && video)
