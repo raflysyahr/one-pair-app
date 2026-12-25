@@ -39,6 +39,8 @@ public class KeepAliveService extends Service {
     private static volatile boolean callVideoActive = false;
     /** Last foreground promotion error, retained for diagnostics until the next successful promotion. */
     static volatile String lastStartError = null;
+    private static volatile KeepAliveService instance;
+    private int activeForegroundType;
 
     public static void start(Context ctx, boolean callAudio, boolean callVideo, boolean preserveCallMedia, ResultReceiver resultReceiver) {
         Intent i = new Intent(ctx, KeepAliveService.class);
@@ -73,21 +75,35 @@ public class KeepAliveService extends Service {
 
     /** Replace the service notification with a ringing CallStyle one (stays on screen, Answer/Decline buttons). */
     static boolean showRinging(Context ctx, Notification ringing) {
-        if (!running) return false;
-        try {
-            NotificationManagerCompat.from(ctx).notify(ID, ringing);
-            return true;
-        } catch (SecurityException e) {
-            return false;
-        }
+        KeepAliveService service = instance;
+        if (!running || service == null) return false;
+        return service.updateForegroundNotification(ringing);
     }
 
     /** Put the normal "reachable" notification back after ringing ends. */
     static void stopRinging(Context ctx) {
         if (!running) return;
+        Notification idle = buildIdle(ctx, lastAudio);
+        KeepAliveService service = instance;
+        if (service != null && service.updateForegroundNotification(idle)) return;
         try {
-            NotificationManagerCompat.from(ctx).notify(ID, buildIdle(ctx, lastAudio));
+            NotificationManagerCompat.from(ctx).notify(ID, idle);
         } catch (SecurityException ignored) {
+        }
+    }
+
+    /**
+     * Replace the actual foreground-service notification, rather than only posting a
+     * same-ID notification. This keeps Android's CallStyle/full-screen incoming-call
+     * presentation attached to the running foreground service.
+     */
+    private boolean updateForegroundNotification(Notification notification) {
+        try {
+            ServiceCompat.startForeground(this, ID, notification, activeForegroundType);
+            return true;
+        } catch (Exception error) {
+            lastStartError = describeError(error);
+            return false;
         }
     }
 
@@ -108,6 +124,12 @@ public class KeepAliveService extends Service {
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setContentIntent(open)
             .build();
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        instance = this;
     }
 
     @Override
@@ -133,6 +155,7 @@ public class KeepAliveService extends Service {
         }
         boolean callMediaRequested = Build.VERSION.SDK_INT >= 30 && (audio || video);
         try {
+            activeForegroundType = type;
             ServiceCompat.startForeground(this, ID, n, type);
             running = true;
             callMediaTypesReady = !callMediaRequested
@@ -144,7 +167,8 @@ public class KeepAliveService extends Service {
             callMediaTypesReady = false;
             lastStartError = describeError(e);
             try {
-                ServiceCompat.startForeground(this, ID, n, Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING : 0);
+                activeForegroundType = Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING : 0;
+                ServiceCompat.startForeground(this, ID, n, activeForegroundType);
                 running = true;
             } catch (Exception fallbackError) {
                 lastStartError = lastStartError + "; fallback failed: " + describeError(fallbackError);
@@ -199,6 +223,7 @@ public class KeepAliveService extends Service {
 
     @Override
     public void onDestroy() {
+        if (instance == this) instance = null;
         running = false;
         callMediaTypesReady = false;
         callAudioActive = false;
