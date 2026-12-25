@@ -5,7 +5,7 @@ import {fromB64} from './util'
 
 /** Must match the Cloudflare Worker HKDF-SHA256 derivation exactly. */
 export const fcmTopicForPairSecret = async (secret: string, deviceId: string) => {
-  if (typeof deviceId !== 'string' || !deviceId || deviceId.length > 128 || /[\\u0000-\\u001f\\u007f]/.test(deviceId)) {
+  if (typeof deviceId !== 'string' || !deviceId || deviceId.length > 128 || /[\u0000-\u001f\u007f]/.test(deviceId)) {
     throw new Error('Invalid FCM recipient device ID')
   }
   return `onepair_${await hkdfHex(fromB64(secret), `fcm-topic:${deviceId}`, 32)}`
