@@ -8,7 +8,7 @@ vi.mock('../src/lib/identity', () => ({
 import {FCM_CALL_WORKER_URL, sendFcmCallWakeup} from '../src/lib/fcm-call-wakeup'
 
 const space = (id = 'pair-1', secret = 'cGFpci1zZWNyZXQ=') =>
-  ({pair: {id, secret}} as Space)
+  ({pair: {id, secret, peerDevice: 'receiver-device-1'}} as Space)
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -26,6 +26,7 @@ describe('FCM call wake-up request', () => {
     expect(JSON.parse(request.body)).toEqual({
       pairId: 'pair-1',
       pairSecret: 'cGFpci1zZWNyZXQ=',
+      recipientDevice: 'receiver-device-1',
       callerName: 'Caller',
       video: true
     })
