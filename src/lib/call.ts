@@ -4,6 +4,7 @@ import {CallSignalGuard} from './call-signal-guard'
 import {needsCallMediaForegroundService} from './call-service-lifecycle'
 import {nativeBridge} from './native'
 import {notifyNow, pingPartner} from './notify'
+import {sendFcmCallWakeup} from './fcm-call-wakeup'
 import {isAppHidden, onAppVisibility, withSystemUi} from './platform'
 import {settings} from './settings'
 import {startRing, stopRing} from './sound'
@@ -51,6 +52,9 @@ export class CallController {
   private mediaGeneration = 0
   private flipGeneration = 0
   private removeVisibilityListener: () => void
+  private removeSpaceListener: () => void
+  private pendingStart: {id: string; video: boolean} | null = null
+  private pendingStartTimeout?: ReturnType<typeof setTimeout>
 
   constructor(space: Space) {
     this.space = space
@@ -64,6 +68,10 @@ export class CallController {
         nativeBridge?.cancelCall()
         startRing(false)
       }
+    })
+    this.removeSpaceListener = this.space.subscribe(() => {
+      const pending = this.pendingStart
+      if (pending && this.space.online) void this.resumePendingStart(pending)
     })
   }
 
@@ -101,23 +109,50 @@ export class CallController {
 
   async start(video: boolean) {
     if (this.state.phase !== 'idle') return
+    const id = uid()
+    this.set({...IDLE, phase: 'outgoing', id, video, outgoing: true})
+
     if (!this.space.online) {
+      const pending = {id, video}
+      this.pendingStart = pending
       const name = this.space.peerProfile().name
-      if (settings.get().ntfyEnabled) {
-        pingPartner(this.space, `📞 ${identity.get().profile.name || 'Your pair'} is trying to call you`, true)
-        this.set({error: `${name} is offline – we sent them a wake-up ping. Try again when they open OnePair.`})
-      } else this.set({error: `${name} isn't reachable right now. They need OnePair running (it stays reachable in the background unless swiped away).`})
+      this.set({error: `Connecting to ${name}…`})
+      this.pendingStartTimeout = setTimeout(() => {
+        if (this.pendingStart !== pending) return
+        this.set({error: `${name} did not reconnect within 45 seconds. Call cancelled.`})
+        this.finish(true)
+      }, RING_TIMEOUT)
+      // FCM is independent of the optional ntfy setting. The receiver will reconnect
+      // after its native incoming-call notification wakes/opens OnePair.
+      void sendFcmCallWakeup(this.space, video)
+      void pingPartner(this.space, `📞 ${identity.get().profile.name || 'Your pair'} is trying to call you`, true)
+      void this.space.reconnect(true).catch(() => {})
       return
     }
+
+    await this.beginOutgoing(id, video)
+  }
+
+  private async resumePendingStart(pending: {id: string; video: boolean}) {
+    if (this.pendingStart !== pending || !this.space.online ||
+        this.state.phase !== 'outgoing' || this.state.id !== pending.id) return
+    this.pendingStart = null
+    clearTimeout(this.pendingStartTimeout)
+    this.pendingStartTimeout = undefined
+    await this.beginOutgoing(pending.id, pending.video)
+  }
+
+  private async beginOutgoing(id: string, video: boolean) {
+    if (this.state.phase !== 'outgoing' || this.state.id !== id || !this.space.online) return
     const generation = ++this.mediaGeneration
     try {
       const local = await withSystemUi(() => this.getMedia(video))
-      if (generation !== this.mediaGeneration || this.state.phase !== 'idle') {
+      if (generation !== this.mediaGeneration || this.state.phase !== 'outgoing' ||
+          this.state.id !== id || !this.space.online) {
         local.getTracks().forEach(t => t.stop())
         return
       }
-      const id = uid()
-      this.set({...IDLE, phase: 'outgoing', id, video, outgoing: true, local})
+      this.set({local, error: ''})
       // Promote while the user is still in the foreground: outgoing calls already hold mic/camera while ringing.
       this.setServiceForCall(true)
       this.space.sendCallSignal({t: 'ring', id, video})
@@ -127,7 +162,9 @@ export class CallController {
         this.finish()
       }, RING_TIMEOUT)
     } catch (e) {
-      if (generation === this.mediaGeneration && this.state.phase === 'idle') this.set({error: `Couldn't access ${video ? 'camera/microphone' : 'microphone'}: ${(e as Error).message}`})
+      if (generation === this.mediaGeneration && this.state.phase === 'outgoing' && this.state.id === id) {
+        this.set({...IDLE, error: `Couldn't access ${video ? 'camera/microphone' : 'microphone'}: ${(e as Error).message}`})
+      }
     }
   }
 
@@ -334,6 +371,9 @@ export class CallController {
   }
 
   onPeerLeft() {
+    // A reconnect attempt temporarily tears down the old room. Preserve a call
+    // intent that is still waiting for its first authenticated peer session.
+    if (this.pendingStart) return
     // Also invalidate permission prompts that are still pending before a call UI exists.
     this.mediaGeneration++
     this.flipGeneration++
@@ -342,6 +382,7 @@ export class CallController {
 
   destroy() {
     this.removeVisibilityListener()
+    this.removeSpaceListener()
     if (this.state.phase !== 'idle') this.hangup()
     else {
       this.mediaGeneration++
@@ -349,7 +390,11 @@ export class CallController {
     }
   }
 
-  private finish() {
+  private finish(recordPending = false) {
+    const wasPending = !!this.pendingStart
+    this.pendingStart = null
+    clearTimeout(this.pendingStartTimeout)
+    this.pendingStartTimeout = undefined
     this.mediaGeneration++
     this.flipGeneration++
     this.flipping = false
@@ -369,7 +414,7 @@ export class CallController {
       s.local.getTracks().forEach(t => t.stop())
     }
     // The caller writes the call log entry so it is recorded exactly once.
-    if (s.outgoing && s.id) {
+    if (s.outgoing && s.id && (!wasPending || recordPending)) {
       const dur = s.startedAt ? Math.round((Date.now() - s.startedAt) / 1000) : 0
       this.space.addMessage({kind: 'call', call: {video: s.video, dur, missed: !s.startedAt}})
     }
