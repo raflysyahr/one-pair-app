@@ -11,6 +11,8 @@ type OnePairNative = {
   stopKeepAlive(): Promise<void>
   batteryStatus(): Promise<{unrestricted: boolean; serviceRunning: boolean; callMediaTypesReady: boolean; lastStartError: string | null}>
   openBatteryOptimizationSettings(): Promise<void>
+  callAlertStatus(): Promise<{notificationsEnabled: boolean; fullScreenIntentAllowed: boolean; callChannelEnabled: boolean; callChannelHighPriority: boolean; ready: boolean}>
+  openCallAlertSettings(): Promise<void>
   saveFile(o: {name: string; mime: string; data: string}): Promise<{saved: boolean}>
   encryptStorage(o: {plain: string}): Promise<{data: string}>
   decryptStorage(o: {data: string}): Promise<{plain: string}>
