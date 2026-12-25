@@ -6,7 +6,7 @@ import {cx, fmtDuration} from '../lib/util'
 import {onAppVisibility} from '../lib/platform'
 
 const MediaEl = ({stream, muted, className, video}: {stream: MediaStream | null; muted?: boolean; className?: string; video: boolean}) => {
-  const ref = useRef<HTMLVideoElement & HTMLAudioElement>(null)
+  const ref = useRef<HTMLMediaElement | null>(null)
   useEffect(() => {
     const el = ref.current
     if (!el) return
@@ -28,7 +28,7 @@ const MediaEl = ({stream, muted, className, video}: {stream: MediaStream | null;
       stream?.removeEventListener('addtrack', resumePlayback)
       stream?.getTracks().forEach(track => track.removeEventListener('unmute', resumePlayback))
     }
-  }, [stream])
+  }, [stream, video])
   return video ? <video ref={ref} className={className} autoPlay playsInline muted={muted} /> : <audio ref={ref} autoPlay muted={muted} />
 }
 
