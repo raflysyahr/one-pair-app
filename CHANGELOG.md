@@ -20,6 +20,9 @@ Each `## [x.y.z]` section becomes the GitHub Release notes for tag `vx.y.z`.
 - Remove the direct battery-optimization exemption permission and open Android battery settings for manual user configuration instead; background reachability status remains available without requesting the special exemption.
 
 ### Fixed
+- Keep Android PiP ready during outgoing video-call ringing, so the caller can leave OnePair before the other person answers and the existing floating window switches to the remote video when it arrives.
+- Prepare incoming-call Activity lock-screen visibility before the WebView's first draw, handle the full-screen notification's pair-bound `show` intent, and update CallStyle by promoting it through the already-running foreground service.
+- Diagnose Android notification/full-screen-intent/channel restrictions and provide a direct settings shortcut when incoming-call pop-ups are blocked.
 - Add native Android Picture-in-Picture for active calls, keeping the existing remote WebRTC video element in the floating Activity; audio-only calls show the partner avatar until remote video arrives.
 - Prepare PiP geometry from the remote video/avatar element, use automatic PiP on Android 12+ and the Home/app-switch callback on Android 8–11, and restore the normal call layout when returning to OnePair.
 - Handle Trystero track-level events during active calls so video added to an existing audio stream refreshes remote call state.
