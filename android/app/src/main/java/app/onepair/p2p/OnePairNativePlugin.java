@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.media.AudioAttributes;
 import android.media.RingtoneManager;
 import android.net.Uri;
@@ -47,6 +48,9 @@ import com.google.firebase.messaging.FirebaseMessaging;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Native glue for things the web layer can't do well on Android:
@@ -222,6 +226,14 @@ public class OnePairNativePlugin extends Plugin {
         }
     }
 
+    /** Active pair IDs are mirrored into private native storage so FCM can reject stale pair notifications before WebView startup. */
+    static boolean isActivePair(Context ctx, String pairId) {
+        if (ctx == null || pairId == null || pairId.isEmpty()) return false;
+        SharedPreferences prefs = ctx.getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE);
+        Set<String> active = prefs.getStringSet("active_pair_ids", Collections.emptySet());
+        return active != null && active.contains(pairId);
+    }
+
     /** Shared by the Capacitor bridge and the background Firebase service. */
     static void showIncomingCall(Context ctx, String name, boolean video, String pairId) {
         if (ctx == null || pairId == null || pairId.isEmpty() || pairId.length() > 128) return;
@@ -308,6 +320,45 @@ public class OnePairNativePlugin extends Plugin {
             }
         }
         call.resolve();
+    }
+
+    /** Persist the current pair allowlist synchronously before topic subscription changes. */
+    @PluginMethod
+    public void setActivePairIds(PluginCall call) {
+        String encoded = call.getString("pairIdsJson");
+        if (encoded == null || encoded.length() > 16384) {
+            call.reject("Invalid active pair list");
+            return;
+        }
+        try {
+            org.json.JSONArray values = new org.json.JSONArray(encoded);
+            if (values.length() > 64) {
+                call.reject("Too many active pairs");
+                return;
+            }
+            Set<String> active = new HashSet<>();
+            for (int i = 0; i < values.length(); i++) {
+                Object value = values.opt(i);
+                if (!(value instanceof String)) {
+                    call.reject("Invalid active pair ID");
+                    return;
+                }
+                String id = (String) value;
+                if (id.isEmpty() || id.length() > 128 || id.matches(".*[\\\\x00-\\\\x1F\\\\x7F].*")) {
+                    call.reject("Invalid active pair ID");
+                    return;
+                }
+                active.add(id);
+            }
+            SharedPreferences prefs = getContext().getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE);
+            if (!prefs.edit().putStringSet("active_pair_ids", active).commit()) {
+                call.reject("Could not save active pair list");
+                return;
+            }
+            call.resolve();
+        } catch (org.json.JSONException error) {
+            call.reject("Invalid active pair list", error);
+        }
     }
 
     @PluginMethod
