@@ -1,0 +1,56 @@
+import {identity} from './identity'
+import {nativeBridge} from './native'
+import {hkdfHex} from './crypto'
+import {fromB64} from './util'
+
+/** Must match the Cloudflare Worker HKDF-SHA256 derivation exactly. */
+export const fcmTopicForPairSecret = async (secret: string) =>
+  `onepair_${await hkdfHex(fromB64(secret), 'fcm-topic', 32)}`
+
+let initialized = false
+let queue = Promise.resolve()
+const subscribed = new Map<string, string>()
+
+const syncTopics = async () => {
+  if (!nativeBridge) return
+  const pairs = identity.get().pairs
+  const desired = new Map<string, string>()
+  await Promise.all(pairs.map(async pair => {
+    try {
+      desired.set(pair.id, await fcmTopicForPairSecret(pair.secret))
+    } catch {
+      // Invalid local pair data must not prevent other subscriptions from syncing.
+    }
+  }))
+
+  for (const [pairId, topic] of subscribed) {
+    if (desired.get(pairId) === topic) continue
+    try {
+      await nativeBridge.unsubscribeFromTopic({topic})
+      subscribed.delete(pairId)
+    } catch {
+      // Keep the old entry so a later identity change can retry.
+    }
+  }
+
+  for (const [pairId, topic] of desired) {
+    if (subscribed.get(pairId) === topic) continue
+    try {
+      await nativeBridge.subscribeToTopic({topic})
+      subscribed.set(pairId, topic)
+    } catch {
+      // FCM setup is best-effort; P2P and ntfy remain independent.
+    }
+  }
+}
+
+/** Subscribe current and future pair records; unpairing removes the old topic. */
+export const initFcmTopics = () => {
+  if (!nativeBridge || initialized) return
+  initialized = true
+  const enqueue = () => {
+    queue = queue.then(syncTopics).catch(() => {})
+  }
+  identity.subscribe(enqueue)
+  enqueue()
+}
