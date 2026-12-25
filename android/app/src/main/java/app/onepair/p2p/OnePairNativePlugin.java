@@ -169,6 +169,15 @@ public class OnePairNativePlugin extends Plugin {
         notifyListeners("callAction", data, true);
     }
 
+    static void notifyPipModeChanged(boolean inPip, boolean transitioning) {
+        OnePairNativePlugin current = instance;
+        if (current == null) return;
+        JSObject data = new JSObject();
+        data.put("inPip", inPip);
+        data.put("transitioning", transitioning);
+        current.notifyListeners("pipModeChanged", data);
+    }
+
     private PendingIntent activityIntent(int req, String callAction) {
         return activityIntent(req, callAction, null, null);
     }
@@ -286,6 +295,35 @@ public class OnePairNativePlugin extends Plugin {
             });
         }
         call.resolve();
+    }
+
+    @PluginMethod
+    public void setPipState(PluginCall call) {
+        Activity activity = getActivity();
+        if (!(activity instanceof MainActivity)) {
+            call.resolve();
+            return;
+        }
+
+        boolean active = Boolean.TRUE.equals(call.getBoolean("active", false));
+        double width = call.getDouble("width", 1.0);
+        double height = call.getDouble("height", 1.0);
+        double left = call.getDouble("left", 0.0);
+        double top = call.getDouble("top", 0.0);
+        double right = call.getDouble("right", 0.0);
+        double bottom = call.getDouble("bottom", 0.0);
+        double viewportWidth = call.getDouble("viewportWidth", 1.0);
+
+        activity.runOnUiThread(() -> {
+            try {
+                ((MainActivity) activity).updatePipState(
+                    active, width, height, left, top, right, bottom, viewportWidth
+                );
+                call.resolve();
+            } catch (RuntimeException error) {
+                call.reject("Could not update Android picture-in-picture state", error);
+            }
+        });
     }
 
     @PluginMethod
