@@ -14,6 +14,7 @@ vi.mock('../src/lib/identity', () => ({identity: {get: () => ({profile: {name: '
 
 import {CallController} from '../src/lib/call'
 import {sendFcmCallWakeup} from '../src/lib/fcm-call-wakeup'
+import {pingPartner} from '../src/lib/notify'
 
 const makeSpace = () => {
   const listeners = new Set<() => void>()
@@ -52,6 +53,8 @@ describe('outgoing call reconnect wait', () => {
     expect(controller.state.local).toBeNull()
     expect(space.reconnect).toHaveBeenCalledWith(true)
     expect(sendFcmCallWakeup).toHaveBeenCalledWith(space, false)
+    await Promise.resolve()
+    expect(pingPartner).not.toHaveBeenCalled()
 
     await vi.advanceTimersByTimeAsync(44_999)
     expect(controller.state.phase).toBe('outgoing')
@@ -69,8 +72,11 @@ describe('outgoing call reconnect wait', () => {
     vi.useFakeTimers()
     const space = makeSpace()
     const controller = new CallController(space as unknown as Space)
+    vi.mocked(sendFcmCallWakeup).mockResolvedValueOnce(false)
 
     await controller.start(true)
+    await Promise.resolve()
+    expect(pingPartner).toHaveBeenCalledWith(space, '📞 Caller is trying to call you', true)
     controller.hangup()
 
     expect(controller.state.phase).toBe('idle')
