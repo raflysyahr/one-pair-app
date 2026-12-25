@@ -297,6 +297,60 @@ public class OnePairNativePlugin extends Plugin {
         call.resolve();
     }
 
+    /** Reports whether Android can present an incoming call as a full-screen heads-up surface. */
+    @PluginMethod
+    public void callAlertStatus(PluginCall call) {
+        Context ctx = getContext();
+        NotificationManager manager = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        boolean notificationsEnabled = NotificationManagerCompat.from(ctx).areNotificationsEnabled();
+        boolean fullScreenAllowed = Build.VERSION.SDK_INT < 34
+            || (manager != null && manager.canUseFullScreenIntent());
+        int importance = NotificationManager.IMPORTANCE_HIGH;
+        boolean channelEnabled = true;
+        if (Build.VERSION.SDK_INT >= 26 && manager != null) {
+            NotificationChannel channel = manager.getNotificationChannel(CH_CALLS);
+            if (channel != null) {
+                importance = channel.getImportance();
+                channelEnabled = importance != NotificationManager.IMPORTANCE_NONE;
+            }
+        }
+        boolean highPriority = importance >= NotificationManager.IMPORTANCE_HIGH;
+        JSObject result = new JSObject();
+        result.put("notificationsEnabled", notificationsEnabled);
+        result.put("fullScreenIntentAllowed", fullScreenAllowed);
+        result.put("callChannelEnabled", channelEnabled);
+        result.put("callChannelHighPriority", highPriority);
+        result.put("ready", notificationsEnabled && fullScreenAllowed && channelEnabled && highPriority);
+        call.resolve(result);
+    }
+
+    /** Opens the exact Android settings page needed to restore incoming-call pop-ups. */
+    @PluginMethod
+    public void openCallAlertSettings(PluginCall call) {
+        Context ctx = getContext();
+        Intent intent;
+        NotificationManager manager = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= 34 && manager != null && !manager.canUseFullScreenIntent()) {
+            intent = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT);
+            intent.setData(Uri.parse("package:" + ctx.getPackageName()));
+        } else if (Build.VERSION.SDK_INT >= 26) {
+            intent = new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.getPackageName())
+                .putExtra(Settings.EXTRA_CHANNEL_ID, CH_CALLS);
+        } else {
+            intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra("app_package", ctx.getPackageName())
+                .putExtra("app_uid", ctx.getApplicationInfo().uid);
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            ctx.startActivity(intent);
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("Could not open incoming-call notification settings", error);
+        }
+    }
+
     @PluginMethod
     public void setPipState(PluginCall call) {
         Activity activity = getActivity();
