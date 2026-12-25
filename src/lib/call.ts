@@ -131,8 +131,9 @@ export class CallController {
       }, RING_TIMEOUT)
       // FCM is independent of the optional ntfy setting. The receiver will reconnect
       // after its native incoming-call notification wakes/opens OnePair.
-      void sendFcmCallWakeup(this.space, video)
-      void pingPartner(this.space, `📞 ${identity.get().profile.name || 'Your pair'} is trying to call you`, true)
+      void sendFcmCallWakeup(this.space, video).then(sent => {
+        if (!sent) void pingPartner(this.space, `📞 ${identity.get().profile.name || 'Your pair'} is trying to call you`, true)
+      })
       void this.space.reconnect(true).catch(() => {})
       return
     }
