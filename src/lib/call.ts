@@ -252,7 +252,20 @@ export class CallController {
         return
       }
       local.addTrack(track)
-      this.space.rtc()?.addTrack(track, local)
+      try {
+        // Trystero 0.26 returns one async negotiation result per peer.
+        // Wait for SDP renegotiation before advertising video as active in the UI.
+        await Promise.all(this.space.rtc()?.addTrack(track, local) ?? [])
+      } catch (error) {
+        local.removeTrack(track)
+        track.stop()
+        throw error
+      }
+      if (generation !== this.mediaGeneration || this.state.phase !== 'active' || this.state.local !== local) {
+        local.removeTrack(track)
+        track.stop()
+        return
+      }
       this.set({video: true, camOff: false, local: new MediaStream(local.getTracks())})
       this.setServiceForCall(true)
     } catch (e) {
