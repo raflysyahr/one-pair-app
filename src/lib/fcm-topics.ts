@@ -17,6 +17,14 @@ let queue = Promise.resolve()
 const TOPICS_STORAGE_KEY = 'onepair.fcmTopics'
 const subscribed = new Map<string, string>()
 
+const recordTopicSync = (event: string) => {
+  try {
+    localStorage.setItem('onepair.fcmTopicSyncDiagnostic', JSON.stringify({event, at: Date.now()}))
+  } catch {
+    // Diagnostics are optional and must never block FCM setup.
+  }
+}
+
 const loadSubscribedTopics = () => {
   try {
     const stored = JSON.parse(localStorage.getItem(TOPICS_STORAGE_KEY) || '{}') as Record<string, unknown>
@@ -39,15 +47,21 @@ const persistSubscribedTopics = () => {
 }
 
 const syncTopics = async () => {
-  if (!nativeBridge) return
+  if (!nativeBridge) {
+    recordTopicSync('native_bridge_unavailable')
+    return
+  }
+  recordTopicSync('sync_started')
   const {pairs, deviceId} = identity.get()
   // Update native validation first: stale FCM topics must never display a call after unpairing.
   try {
     await nativeBridge.setActivePairIds({pairIdsJson: JSON.stringify(pairs.map(pair => pair.id))})
   } catch {
     // Fail closed: do not alter FCM subscriptions if the native allowlist could not be saved.
+    recordTopicSync('active_pair_allowlist_save_failed')
     return
   }
+  recordTopicSync(`active_pair_allowlist_saved_${pairs.length}`)
   const desired = new Map<string, string>()
   await Promise.all(pairs.map(async pair => {
     try {
@@ -68,16 +82,22 @@ const syncTopics = async () => {
     }
   }
 
+  recordTopicSync(`topics_derived_${desired.size}`)
+  let succeeded = 0
+  let failed = 0
   for (const [pairId, topic] of desired) {
-    if (subscribed.get(pairId) === topic) continue
+    // Reconfirm on every app startup/foreground sync. The local cache alone cannot
+    // prove Firebase still has this installation subscribed after token changes.
     try {
       await nativeBridge.subscribeToTopic({topic})
       subscribed.set(pairId, topic)
       persistSubscribedTopics()
+      succeeded++
     } catch {
-      // FCM setup is best-effort; P2P and ntfy remain independent.
+      failed++
     }
   }
+  recordTopicSync(`subscribe_finished_ok_${succeeded}_failed_${failed}`)
 }
 
 /** Subscribe current and future pair records; unpairing removes the old topic. */

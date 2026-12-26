@@ -320,7 +320,20 @@ const Connection = () => {
   }, [space])
 
   const [fcmDiagnostics, setFcmDiagnostics] = useState<Awaited<ReturnType<NonNullable<typeof nativeBridge>['fcmDiagnostics']>> | null>(null)
-  const refreshFcmDiagnostics = () => nativeBridge?.fcmDiagnostics().then(setFcmDiagnostics).catch(() => setFcmDiagnostics(null))
+  const [fcmSenderDiagnostic, setFcmSenderDiagnostic] = useState<{event: string; at: number} | null>(null)
+  const [fcmTopicSyncDiagnostic, setFcmTopicSyncDiagnostic] = useState<{event: string; at: number} | null>(null)
+  const refreshFcmDiagnostics = () => {
+    nativeBridge?.fcmDiagnostics().then(setFcmDiagnostics).catch(() => setFcmDiagnostics(null))
+    try {
+      const sender = JSON.parse(localStorage.getItem('onepair.fcmSenderDiagnostic') || 'null')
+      const topicSync = JSON.parse(localStorage.getItem('onepair.fcmTopicSyncDiagnostic') || 'null')
+      setFcmSenderDiagnostic(sender && typeof sender.event === 'string' ? sender : null)
+      setFcmTopicSyncDiagnostic(topicSync && typeof topicSync.event === 'string' ? topicSync : null)
+    } catch {
+      setFcmSenderDiagnostic(null)
+      setFcmTopicSyncDiagnostic(null)
+    }
+  }
   useEffect(() => {
     refreshFcmDiagnostics()
     return onAppVisibility(hidden => { if (!hidden) refreshFcmDiagnostics() })
@@ -394,9 +407,13 @@ const Connection = () => {
             </div>
             {fcmDiagnostics ? (
               <pre className="tiny muted" style={{whiteSpace: 'pre-wrap', marginBottom: 0}}>{[
+                `Sender FCM: ${fcmSenderDiagnostic?.event || 'no send recorded on this device'}`,
+                `Sender time: ${fcmSenderDiagnostic?.at ? new Date(fcmSenderDiagnostic.at).toLocaleString() : '—'}`,
                 `Last FCM: ${fcmDiagnostics.messageEvent || 'not received'}`,
                 `FCM time: ${fcmDiagnostics.messageAt ? new Date(fcmDiagnostics.messageAt).toLocaleString() : '—'}`,
                 `Topic: ${fcmDiagnostics.topicEvent || 'not synced'}`,
+                `Topic sync: ${fcmTopicSyncDiagnostic?.event || 'no sync recorded'}`,
+                `Topic sync time: ${fcmTopicSyncDiagnostic?.at ? new Date(fcmTopicSyncDiagnostic.at).toLocaleString() : '—'}`,
                 `Topic time: ${fcmDiagnostics.topicAt ? new Date(fcmDiagnostics.topicAt).toLocaleString() : '—'}`,
                 `Notification: ${fcmDiagnostics.notificationEvent || 'not attempted'}`,
                 `Notification time: ${fcmDiagnostics.notificationAt ? new Date(fcmDiagnostics.notificationAt).toLocaleString() : '—'}`,
