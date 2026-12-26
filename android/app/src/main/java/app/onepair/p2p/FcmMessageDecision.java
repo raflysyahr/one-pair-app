@@ -11,7 +11,7 @@ final class FcmMessageDecision {
         if (data == null) return "ignored_empty_data";
         if (!"call".equals(data.get("type"))) return "ignored_wrong_type";
         String callId = data.get("callId");
-        if (callId == null || !callId.matches("[A-Za-z0-9_-]{1,128}")) return "ignored_invalid_call_id";
+        if (callId != null && !callId.isEmpty() && !callId.matches("[A-Za-z0-9_-]{1,128}")) return "ignored_invalid_call_id";
         String pairId = data.get("pairId");
         if (pairId == null || pairId.isEmpty() || pairId.length() > 128) return "ignored_invalid_pair";
         for (int i = 0; i < pairId.length(); i++) {
