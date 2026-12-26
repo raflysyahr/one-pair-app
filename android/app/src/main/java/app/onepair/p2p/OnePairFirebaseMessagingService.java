@@ -1,9 +1,14 @@
 package app.onepair.p2p;
 
+import android.content.Context;
+import android.content.SharedPreferences;
+
 import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
 
+import java.util.Collections;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Receives content-free call wake-ups. It deliberately does not start WebView/JavaScript:
@@ -12,23 +17,25 @@ import java.util.Map;
 public final class OnePairFirebaseMessagingService extends FirebaseMessagingService {
     @Override
     public void onMessageReceived(RemoteMessage message) {
-        Map<String, String> data = message.getData();
-        if (data == null || !"call".equals(data.get("type"))) return;
+        Context ctx = getApplicationContext();
+        Map<String, String> data = message == null ? null : message.getData();
+        OnePairNativePlugin.recordFcmDiagnostic(ctx, "message", "received");
+
+        SharedPreferences prefs = ctx.getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE);
+        Set<String> active = prefs.getStringSet("active_pair_ids", Collections.emptySet());
+        String rejection = FcmMessageDecision.rejectionReason(data, active);
+        if (rejection != null) {
+            OnePairNativePlugin.recordFcmDiagnostic(ctx, "message", rejection);
+            return;
+        }
 
         String pairId = data.get("pairId");
-        if (pairId == null || pairId.isEmpty() || pairId.length() > 128) return;
-        if (!OnePairNativePlugin.isActivePair(getApplicationContext(), pairId)) return;
-
         String callerName = data.get("callerName");
         if (callerName == null || callerName.trim().isEmpty()) callerName = "Your pair";
         if (callerName.length() > 80) callerName = callerName.substring(0, 80);
 
         boolean video = "true".equals(data.get("video"));
-        OnePairNativePlugin.showIncomingCall(
-            getApplicationContext(),
-            callerName,
-            video,
-            pairId
-        );
+        OnePairNativePlugin.recordFcmDiagnostic(ctx, "message", "accepted");
+        OnePairNativePlugin.showIncomingCall(ctx, callerName, video, pairId);
     }
 }

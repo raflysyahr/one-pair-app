@@ -234,9 +234,22 @@ public class OnePairNativePlugin extends Plugin {
         return active != null && active.contains(pairId);
     }
 
+    /** Persist privacy-safe FCM diagnostics; never store message payloads, pair secrets or device IDs. */
+    static void recordFcmDiagnostic(Context ctx, String stream, String event) {
+        if (ctx == null) return;
+        String safeStream = stream == null ? "unknown" : stream.replaceAll("[^a-zA-Z0-9_]", "");
+        if (safeStream.length() > 24) safeStream = safeStream.substring(0, 24);
+        String safeEvent = event == null ? "unknown" : event.replaceAll("[^a-zA-Z0-9_:-]", "_");
+        if (safeEvent.length() > 96) safeEvent = safeEvent.substring(0, 96);
+        ctx.getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE).edit()
+            .putString("diag_" + safeStream + "_event", safeEvent)
+            .putLong("diag_" + safeStream + "_at", System.currentTimeMillis())
+            .apply();
+    }
+
     /** Shared by the Capacitor bridge and the background Firebase service. */
-    static void showIncomingCall(Context ctx, String name, boolean video, String pairId) {
-        if (ctx == null || pairId == null || pairId.isEmpty() || pairId.length() > 128) return;
+    static boolean showIncomingCall(Context ctx, String name, boolean video, String pairId) {
+        if (ctx == null || pairId == null || pairId.isEmpty() || pairId.length() > 128) return false;
         createChannels(ctx);
         String safeName = name == null ? "Your pair" : name.replaceAll("[\\r\\n]", " ").trim();
         if (safeName.isEmpty()) safeName = "Your pair";
@@ -267,13 +280,21 @@ public class OnePairNativePlugin extends Plugin {
         try {
             Notification n = b.build();
             n.flags |= Notification.FLAG_INSISTENT;
-            if (!KeepAliveService.showRinging(ctx, n)) {
+            if (KeepAliveService.showRinging(ctx, n)) {
+                recordFcmDiagnostic(ctx, "notification", "posted_foreground");
+            } else {
                 Notification standalone = b.build();
                 standalone.flags |= Notification.FLAG_INSISTENT;
                 NotificationManagerCompat.from(ctx).notify(CALL_ID, standalone);
+                recordFcmDiagnostic(ctx, "notification", "posted_standalone");
             }
-        } catch (SecurityException ignored) {
-            // Notification permission may be disabled by the user.
+            return true;
+        } catch (SecurityException error) {
+            recordFcmDiagnostic(ctx, "notification", "failed_security_exception");
+            return false;
+        } catch (RuntimeException error) {
+            recordFcmDiagnostic(ctx, "notification", "failed_" + error.getClass().getSimpleName());
+            return false;
         }
     }
 
@@ -356,6 +377,7 @@ public class OnePairNativePlugin extends Plugin {
                 call.reject("Could not save active pair list");
                 return;
             }
+            recordFcmDiagnostic(getContext(), "topic", "active_pair_allowlist_saved_" + active.size());
             call.resolve();
         } catch (org.json.JSONException error) {
             call.reject("Invalid active pair list", error);
@@ -371,8 +393,13 @@ public class OnePairNativePlugin extends Plugin {
         }
         try {
             FirebaseMessaging.getInstance().subscribeToTopic(topic).addOnCompleteListener(task -> {
-                if (task.isSuccessful()) call.resolve();
-                else call.reject("Could not subscribe to OnePair call notifications");
+                if (task.isSuccessful()) {
+                    recordFcmDiagnostic(getContext(), "topic", "subscribed");
+                    call.resolve();
+                } else {
+                    recordFcmDiagnostic(getContext(), "topic", "subscribe_failed");
+                    call.reject("Could not subscribe to OnePair call notifications");
+                }
             });
         } catch (RuntimeException error) {
             call.reject("Firebase Messaging is not configured", error);
@@ -394,6 +421,29 @@ public class OnePairNativePlugin extends Plugin {
         } catch (RuntimeException error) {
             call.reject("Firebase Messaging is not configured", error);
         }
+    }
+
+    /** Returns local FCM delivery diagnostics without exposing push payloads or pairing secrets. */
+    @PluginMethod
+    public void fcmDiagnostics(PluginCall call) {
+        Context ctx = getContext();
+        SharedPreferences prefs = ctx.getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE);
+        Set<String> active = prefs.getStringSet("active_pair_ids", Collections.emptySet());
+        NotificationManager manager = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        NotificationChannel channel = Build.VERSION.SDK_INT >= 26 && manager != null
+            ? manager.getNotificationChannel(CH_CALLS) : null;
+        JSObject result = new JSObject();
+        result.put("messageEvent", prefs.getString("diag_message_event", ""));
+        result.put("messageAt", prefs.getLong("diag_message_at", 0L));
+        result.put("topicEvent", prefs.getString("diag_topic_event", ""));
+        result.put("topicAt", prefs.getLong("diag_topic_at", 0L));
+        result.put("notificationEvent", prefs.getString("diag_notification_event", ""));
+        result.put("notificationAt", prefs.getLong("diag_notification_at", 0L));
+        result.put("activePairCount", active == null ? 0 : active.size());
+        result.put("notificationsEnabled", NotificationManagerCompat.from(ctx).areNotificationsEnabled());
+        result.put("callChannelImportance", channel == null ? -1 : channel.getImportance());
+        result.put("keepAliveRunning", KeepAliveService.running);
+        call.resolve(result);
     }
 
     @PluginMethod

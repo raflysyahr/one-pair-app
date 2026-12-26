@@ -319,6 +319,13 @@ const Connection = () => {
     if (space) ntfyTopicFor(space, space.me).then(setTopic)
   }, [space])
 
+  const [fcmDiagnostics, setFcmDiagnostics] = useState<Awaited<ReturnType<NonNullable<typeof nativeBridge>['fcmDiagnostics']>> | null>(null)
+  const refreshFcmDiagnostics = () => nativeBridge?.fcmDiagnostics().then(setFcmDiagnostics).catch(() => setFcmDiagnostics(null))
+  useEffect(() => {
+    refreshFcmDiagnostics()
+    return onAppVisibility(hidden => { if (!hidden) refreshFcmDiagnostics() })
+  }, [])
+
   const [battery, setBattery] = useState<{unrestricted: boolean; serviceRunning: boolean} | null>(null)
   useEffect(() => {
     if (!nativeBridge) return
@@ -380,6 +387,26 @@ const Connection = () => {
               </button>
             )}
           </Row>
+          <div style={{borderTop: '1px solid var(--border)', padding: '12px 0'}}>
+            <div className="row" style={{justifyContent: 'space-between', alignItems: 'center'}}>
+              <strong className="small">Incoming-call diagnostics</strong>
+              <button className="btn ghost sm" onClick={refreshFcmDiagnostics}>Refresh</button>
+            </div>
+            {fcmDiagnostics ? (
+              <pre className="tiny muted" style={{whiteSpace: 'pre-wrap', marginBottom: 0}}>{[
+                `Last FCM: ${fcmDiagnostics.messageEvent || 'not received'}`,
+                `FCM time: ${fcmDiagnostics.messageAt ? new Date(fcmDiagnostics.messageAt).toLocaleString() : '—'}`,
+                `Topic: ${fcmDiagnostics.topicEvent || 'not synced'}`,
+                `Topic time: ${fcmDiagnostics.topicAt ? new Date(fcmDiagnostics.topicAt).toLocaleString() : '—'}`,
+                `Notification: ${fcmDiagnostics.notificationEvent || 'not attempted'}`,
+                `Notification time: ${fcmDiagnostics.notificationAt ? new Date(fcmDiagnostics.notificationAt).toLocaleString() : '—'}`,
+                `Active pairs: ${fcmDiagnostics.activePairCount}`,
+                `Notifications enabled: ${fcmDiagnostics.notificationsEnabled}`,
+                `Call channel importance: ${fcmDiagnostics.callChannelImportance}`,
+                `Keep-alive service: ${fcmDiagnostics.keepAliveRunning}`
+              ].join('\n')}</pre>
+            ) : <p className="tiny muted">Diagnostics unavailable. Tap Refresh after opening OnePair.</p>}
+          </div>
         </div>
       )}
 
