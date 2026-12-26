@@ -1,9 +1,11 @@
 import type {Space} from './space'
 import {identity} from './identity'
 import {CallSignalGuard} from './call-signal-guard'
+import {recordCallDiagnostic} from './call-lifecycle-diagnostics'
 import {needsCallMediaForegroundService} from './call-service-lifecycle'
 import {nativeBridge} from './native'
 import {notifyNow, pingPartner} from './notify'
+import {sendFcmCallWakeup} from './fcm-call-wakeup'
 import {isAppHidden, onAppVisibility, withSystemUi} from './platform'
 import {settings} from './settings'
 import {startRing, stopRing} from './sound'
@@ -51,19 +53,38 @@ export class CallController {
   private mediaGeneration = 0
   private flipGeneration = 0
   private removeVisibilityListener: () => void
+  private removeSpaceListener: () => void
+  private pendingStart: {id: string; video: boolean; ntfySent: boolean} | null = null
+  private pendingStartTimeout?: ReturnType<typeof setTimeout>
+  private pendingNtfyFallbackTimeout?: ReturnType<typeof setTimeout>
+  private outgoingMediaStartingId: string | null = null
 
   constructor(space: Space) {
     this.space = space
     // Ringing in the background uses the native call notification; once the app is in front, ring in-app instead.
     this.removeVisibilityListener = onAppVisibility(hidden => {
-      if (this.state.phase !== 'incoming') return
-      if (hidden) {
-        stopRing()
-        this.showCallNotification()
-      } else {
-        nativeBridge?.cancelCall()
-        startRing(false)
+      if (this.state.phase === 'incoming') {
+        if (hidden) {
+          stopRing()
+          this.showCallNotification()
+        } else {
+          nativeBridge?.cancelCall()
+          startRing(false)
+        }
+        return
       }
+      // Do not request microphone/camera from a backgrounded Activity.
+      if (!hidden) {
+        const pending = this.pendingStart
+        if (pending && this.space.online) void this.resumePendingStart(pending)
+        else if (this.state.phase === 'outgoing' && !this.state.local && this.space.online) {
+          void this.beginOutgoing(this.state.id, this.state.video)
+        }
+      }
+    })
+    this.removeSpaceListener = this.space.subscribe(() => {
+      const pending = this.pendingStart
+      if (pending && this.space.online && !isAppHidden()) void this.resumePendingStart(pending)
     })
   }
 
@@ -101,25 +122,75 @@ export class CallController {
 
   async start(video: boolean) {
     if (this.state.phase !== 'idle') return
+    const id = uid()
+    recordCallDiagnostic(id, this.space.online ? 'caller_start_online' : 'caller_start_offline')
+    this.set({...IDLE, phase: 'outgoing', id, video, outgoing: true})
+
     if (!this.space.online) {
+      const pending = {id, video, ntfySent: false}
+      this.pendingStart = pending
       const name = this.space.peerProfile().name
-      if (settings.get().ntfyEnabled) {
-        pingPartner(this.space, `📞 ${identity.get().profile.name || 'Your pair'} is trying to call you`, true)
-        this.set({error: `${name} is offline – we sent them a wake-up ping. Try again when they open OnePair.`})
-      } else this.set({error: `${name} isn't reachable right now. They need OnePair running (it stays reachable in the background unless swiped away).`})
+      const fallbackToNtfy = () => {
+        if (this.pendingStart !== pending || this.space.online || pending.ntfySent) return
+        pending.ntfySent = true
+        void pingPartner(this.space, `📞 ${identity.get().profile.name || 'Your pair'} is trying to call you`, true)
+      }
+      this.set({error: `Connecting to ${name}…`})
+      recordCallDiagnostic(id, 'caller_waiting_for_peer')
+      this.pendingStartTimeout = setTimeout(() => {
+        if (this.pendingStart !== pending) return
+        this.set({error: `${name} did not reconnect within 45 seconds. Call cancelled.`})
+        this.finish(true)
+      }, RING_TIMEOUT)
+      // FCM is primary. If it fails, use ntfy immediately; if FCM accepts but
+      // the peer still has not reconnected, use ntfy as a delayed delivery fallback.
+      this.pendingNtfyFallbackTimeout = setTimeout(fallbackToNtfy, 10_000)
+      void sendFcmCallWakeup(this.space, video, id).then(sent => {
+        recordCallDiagnostic(id, sent ? 'caller_fcm_worker_accepted' : 'caller_fcm_worker_failed')
+        if (!sent) {
+          clearTimeout(this.pendingNtfyFallbackTimeout)
+          this.pendingNtfyFallbackTimeout = undefined
+          fallbackToNtfy()
+        }
+      })
+      recordCallDiagnostic(id, 'caller_reconnect_started')
+      void this.space.reconnect(true).then(() => recordCallDiagnostic(id, this.space.online ? 'caller_reconnect_online' : 'caller_reconnect_finished_offline')).catch(() => recordCallDiagnostic(id, 'caller_reconnect_failed'))
       return
     }
+
+    await this.beginOutgoing(id, video)
+  }
+
+  private async resumePendingStart(pending: {id: string; video: boolean}) {
+    if (this.pendingStart !== pending || !this.space.online ||
+        this.state.phase !== 'outgoing' || this.state.id !== pending.id) return
+    recordCallDiagnostic(pending.id, 'caller_pending_resumed_peer_online')
+    this.pendingStart = null
+    clearTimeout(this.pendingStartTimeout)
+    this.pendingStartTimeout = undefined
+    clearTimeout(this.pendingNtfyFallbackTimeout)
+    this.pendingNtfyFallbackTimeout = undefined
+    await this.beginOutgoing(pending.id, pending.video)
+  }
+
+  private async beginOutgoing(id: string, video: boolean) {
+    if (this.state.phase !== 'outgoing' || this.state.id !== id || !this.space.online ||
+        isAppHidden() || this.outgoingMediaStartingId === id) return
+    this.outgoingMediaStartingId = id
+    recordCallDiagnostic(id, 'caller_media_request_started')
     const generation = ++this.mediaGeneration
     try {
       const local = await withSystemUi(() => this.getMedia(video))
-      if (generation !== this.mediaGeneration || this.state.phase !== 'idle') {
+      if (generation !== this.mediaGeneration || this.state.phase !== 'outgoing' ||
+          this.state.id !== id || !this.space.online || isAppHidden()) {
         local.getTracks().forEach(t => t.stop())
         return
       }
-      const id = uid()
-      this.set({...IDLE, phase: 'outgoing', id, video, outgoing: true, local})
+      recordCallDiagnostic(id, 'caller_media_acquired')
+      this.set({local, error: ''})
       // Promote while the user is still in the foreground: outgoing calls already hold mic/camera while ringing.
       this.setServiceForCall(true)
+      recordCallDiagnostic(id, 'caller_ring_signal_sent')
       this.space.sendCallSignal({t: 'ring', id, video})
       startRing(true)
       this.ringTimeout = setTimeout(() => {
@@ -127,7 +198,12 @@ export class CallController {
         this.finish()
       }, RING_TIMEOUT)
     } catch (e) {
-      if (generation === this.mediaGeneration && this.state.phase === 'idle') this.set({error: `Couldn't access ${video ? 'camera/microphone' : 'microphone'}: ${(e as Error).message}`})
+      if (generation === this.mediaGeneration && this.state.phase === 'outgoing' && this.state.id === id) {
+        recordCallDiagnostic(id, `caller_media_failed_${(e as Error).name || 'error'}`)
+        this.set({...IDLE, error: `Couldn't access ${video ? 'camera/microphone' : 'microphone'}: ${(e as Error).message}`})
+      }
+    } finally {
+      if (this.outgoingMediaStartingId === id) this.outgoingMediaStartingId = null
     }
   }
 
@@ -165,8 +241,10 @@ export class CallController {
 
   hangup() {
     if (this.state.phase === 'idle') return
+    const wasPending = !!this.pendingStart
     this.space.sendCallSignal({t: this.state.phase === 'outgoing' ? 'cancel' : 'end', id: this.state.id})
     this.finish()
+    if (wasPending) this.set({error: ''})
   }
 
   toggleMute() {
@@ -281,6 +359,7 @@ export class CallController {
     const {t, id} = msg as {t: string; id: string}
     switch (t) {
       case 'ring':
+        recordCallDiagnostic(id, 'receiver_ring_signal_received')
         if (!this.incomingRingGuard.acceptIncomingRing(id)) {
           this.space.sendCallSignal({t: 'busy', id})
           return
@@ -291,6 +370,7 @@ export class CallController {
         }
         this.pendingRemote = null
         this.set({...IDLE, phase: 'incoming', id, video: !!msg.video})
+        recordCallDiagnostic(id, 'receiver_incoming_phase_set')
         if (isAppHidden()) this.showCallNotification()
         else {
           startRing(false)
@@ -334,7 +414,11 @@ export class CallController {
   }
 
   onPeerLeft() {
+    // A reconnect attempt temporarily tears down the old room. Preserve a call
+    // intent that is still waiting for its first authenticated peer session.
+    if (this.pendingStart) return
     // Also invalidate permission prompts that are still pending before a call UI exists.
+    this.outgoingMediaStartingId = null
     this.mediaGeneration++
     this.flipGeneration++
     if (this.state.phase !== 'idle') this.finish()
@@ -342,6 +426,7 @@ export class CallController {
 
   destroy() {
     this.removeVisibilityListener()
+    this.removeSpaceListener()
     if (this.state.phase !== 'idle') this.hangup()
     else {
       this.mediaGeneration++
@@ -349,7 +434,14 @@ export class CallController {
     }
   }
 
-  private finish() {
+  private finish(recordPending = false) {
+    const wasPending = !!this.pendingStart
+    this.pendingStart = null
+    clearTimeout(this.pendingStartTimeout)
+    this.pendingStartTimeout = undefined
+    clearTimeout(this.pendingNtfyFallbackTimeout)
+    this.pendingNtfyFallbackTimeout = undefined
+    this.outgoingMediaStartingId = null
     this.mediaGeneration++
     this.flipGeneration++
     this.flipping = false
@@ -369,7 +461,7 @@ export class CallController {
       s.local.getTracks().forEach(t => t.stop())
     }
     // The caller writes the call log entry so it is recorded exactly once.
-    if (s.outgoing && s.id) {
+    if (s.outgoing && s.id && (!wasPending || recordPending)) {
       const dur = s.startedAt ? Math.round((Date.now() - s.startedAt) / 1000) : 0
       this.space.addMessage({kind: 'call', call: {video: s.video, dur, missed: !s.startedAt}})
     }

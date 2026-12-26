@@ -1,0 +1,43 @@
+package app.onepair.p2p;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import com.google.firebase.messaging.FirebaseMessagingService;
+import com.google.firebase.messaging.RemoteMessage;
+
+import java.util.Collections;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Receives content-free call wake-ups. It deliberately does not start WebView/JavaScript:
+ * the full-screen notification opens MainActivity and the existing boot path reconnects P2P.
+ */
+public final class OnePairFirebaseMessagingService extends FirebaseMessagingService {
+    @Override
+    public void onMessageReceived(RemoteMessage message) {
+        Context ctx = getApplicationContext();
+        Map<String, String> data = message == null ? null : message.getData();
+        OnePairNativePlugin.recordFcmDiagnostic(ctx, "message", "received");
+
+        SharedPreferences prefs = ctx.getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE);
+        Set<String> active = prefs.getStringSet("active_pair_ids", Collections.emptySet());
+        String rejection = FcmMessageDecision.rejectionReason(data, active);
+        if (rejection != null) {
+            OnePairNativePlugin.recordFcmDiagnostic(ctx, "message", rejection);
+            return;
+        }
+
+        String pairId = data.get("pairId");
+        String callId = data.get("callId");
+        String callerName = data.get("callerName");
+        if (callerName == null || callerName.trim().isEmpty()) callerName = "Your pair";
+        if (callerName.length() > 80) callerName = callerName.substring(0, 80);
+
+        boolean video = "true".equals(data.get("video"));
+        OnePairNativePlugin.recordFcmDiagnostic(ctx, "message", "accepted");
+        boolean posted = OnePairNativePlugin.showIncomingCall(ctx, callerName, video, pairId);
+        OnePairNativePlugin.recordFcmCallDiagnostic(ctx, callId, posted ? "notification_posted" : "notification_failed");
+    }
+}

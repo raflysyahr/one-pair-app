@@ -14,8 +14,15 @@ describe('pending incoming-call notification action', () => {
   it('expires actions that arrive without a matching incoming call', () => {
     const pending = new PendingCallNotificationAction()
     pending.queue('pair-a', 'decline', 100)
-    expect(pending.take('pair-a', 'idle', 20_101)).toBeNull()
-    expect(pending.take('pair-a', 'incoming', 20_102)).toBeNull()
+    expect(pending.take('pair-a', 'idle', 50_101)).toBeNull()
+    expect(pending.take('pair-a', 'incoming', 50_102)).toBeNull()
+  })
+
+  it('keeps an answer available throughout the 45-second reconnect window', () => {
+    const pending = new PendingCallNotificationAction()
+    pending.queue('pair-a', 'answer', 100)
+    expect(pending.take('pair-a', 'idle', 45_100)).toBeNull()
+    expect(pending.take('pair-a', 'incoming', 45_101)).toBe('answer')
   })
 
   it('keeps pending actions isolated between pairs', () => {

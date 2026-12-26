@@ -18,6 +18,7 @@ describe('remote call media tracks', () => {
   it('publishes a state update when video is added to the existing remote stream', () => {
     const space = {
       bump: vi.fn(),
+      subscribe: () => () => {},
       peerProfile: () => ({name: 'Partner', emoji: '💫'})
     } as unknown as Space
     const controller = new CallController(space)
@@ -44,6 +45,7 @@ describe('remote call media tracks', () => {
   it('ignores a remote track that has already ended', () => {
     const space = {
       bump: vi.fn(),
+      subscribe: () => () => {},
       peerProfile: () => ({name: 'Partner', emoji: '💫'})
     } as unknown as Space
     const controller = new CallController(space)
