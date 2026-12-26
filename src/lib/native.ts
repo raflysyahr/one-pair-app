@@ -15,7 +15,7 @@ type OnePairNative = {
   batteryStatus(): Promise<{unrestricted: boolean; serviceRunning: boolean; callMediaTypesReady: boolean; lastStartError: string | null}>
   openBatteryOptimizationSettings(): Promise<void>
   callAlertStatus(): Promise<{notificationsEnabled: boolean; fullScreenIntentAllowed: boolean; callChannelEnabled: boolean; callChannelHighPriority: boolean; ready: boolean}>
-  fcmDiagnostics(): Promise<{messageEvent: string; messageAt: number; topicEvent: string; topicAt: number; notificationEvent: string; notificationAt: number; activePairCount: number; notificationsEnabled: boolean; callChannelImportance: number; keepAliveRunning: boolean}>
+  fcmDiagnostics(): Promise<{messageEvent: string; messageAt: number; topicEvent: string; topicAt: number; notificationEvent: string; notificationAt: number; callId: string; callEvent: string; callAt: number; activePairCount: number; notificationsEnabled: boolean; callChannelImportance: number; keepAliveRunning: boolean}>
   openCallAlertSettings(): Promise<void>
   saveFile(o: {name: string; mime: string; data: string}): Promise<{saved: boolean}>
   encryptStorage(o: {plain: string}): Promise<{data: string}>

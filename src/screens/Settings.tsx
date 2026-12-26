@@ -321,7 +321,7 @@ const Connection = () => {
   }, [space])
 
   const [fcmDiagnostics, setFcmDiagnostics] = useState<Awaited<ReturnType<NonNullable<typeof nativeBridge>['fcmDiagnostics']>> | null>(null)
-  const [fcmSenderDiagnostic, setFcmSenderDiagnostic] = useState<{event: string; at: number} | null>(null)
+  const [fcmSenderDiagnostic, setFcmSenderDiagnostic] = useState<{event: string; callId?: string; at: number} | null>(null)
   const [fcmTopicSyncDiagnostic, setFcmTopicSyncDiagnostic] = useState<{event: string; at: number} | null>(null)
   const [callDiagnostics, setCallDiagnostics] = useState<CallDiagnosticEvent[]>([])
   const refreshFcmDiagnostics = () => {
@@ -412,7 +412,11 @@ const Connection = () => {
               <pre className="tiny muted" style={{whiteSpace: 'pre-wrap', marginBottom: 0}}>{[
                 `Sender FCM: ${fcmSenderDiagnostic?.event || 'no send recorded on this device'}`,
                 `Sender time: ${fcmSenderDiagnostic?.at ? new Date(fcmSenderDiagnostic.at).toLocaleString() : '—'}`,
+                `Sender call ID: ${fcmSenderDiagnostic?.callId || '—'}`,
                 `Last FCM: ${fcmDiagnostics.messageEvent || 'not received'}`,
+                `FCM call: ${fcmDiagnostics.callEvent || 'not correlated'}`,
+                `FCM call ID: ${fcmDiagnostics.callId || '—'}`,
+                `FCM call time: ${fcmDiagnostics.callAt ? new Date(fcmDiagnostics.callAt).toLocaleString() : '—'}`,
                 `FCM time: ${fcmDiagnostics.messageAt ? new Date(fcmDiagnostics.messageAt).toLocaleString() : '—'}`,
                 `Topic: ${fcmDiagnostics.topicEvent || 'not synced'}`,
                 `Topic sync: ${fcmTopicSyncDiagnostic?.event || 'no sync recorded'}`,
