@@ -30,12 +30,14 @@ public final class OnePairFirebaseMessagingService extends FirebaseMessagingServ
         }
 
         String pairId = data.get("pairId");
+        String callId = data.get("callId");
         String callerName = data.get("callerName");
         if (callerName == null || callerName.trim().isEmpty()) callerName = "Your pair";
         if (callerName.length() > 80) callerName = callerName.substring(0, 80);
 
         boolean video = "true".equals(data.get("video"));
         OnePairNativePlugin.recordFcmDiagnostic(ctx, "message", "accepted");
-        OnePairNativePlugin.showIncomingCall(ctx, callerName, video, pairId);
+        boolean posted = OnePairNativePlugin.showIncomingCall(ctx, callerName, video, pairId);
+        OnePairNativePlugin.recordFcmCallDiagnostic(ctx, callId, posted ? "notification_posted" : "notification_failed");
     }
 }

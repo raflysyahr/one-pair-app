@@ -247,6 +247,20 @@ public class OnePairNativePlugin extends Plugin {
             .apply();
     }
 
+    /** Store the last call-correlated FCM event without retaining the push payload or secrets. */
+    static void recordFcmCallDiagnostic(Context ctx, String callId, String event) {
+        if (ctx == null) return;
+        String safeId = callId == null ? "" : callId.replaceAll("[^A-Za-z0-9_-]", "");
+        if (safeId.length() > 128) safeId = safeId.substring(0, 128);
+        String safeEvent = event == null ? "unknown" : event.replaceAll("[^a-zA-Z0-9_:-]", "_");
+        if (safeEvent.length() > 96) safeEvent = safeEvent.substring(0, 96);
+        ctx.getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE).edit()
+            .putString("diag_call_id", safeId)
+            .putString("diag_call_event", safeEvent)
+            .putLong("diag_call_at", System.currentTimeMillis())
+            .apply();
+    }
+
     /** Shared by the Capacitor bridge and the background Firebase service. */
     static boolean showIncomingCall(Context ctx, String name, boolean video, String pairId) {
         if (ctx == null || pairId == null || pairId.isEmpty() || pairId.length() > 128) return false;
@@ -439,6 +453,9 @@ public class OnePairNativePlugin extends Plugin {
         result.put("topicAt", prefs.getLong("diag_topic_at", 0L));
         result.put("notificationEvent", prefs.getString("diag_notification_event", ""));
         result.put("notificationAt", prefs.getLong("diag_notification_at", 0L));
+        result.put("callId", prefs.getString("diag_call_id", ""));
+        result.put("callEvent", prefs.getString("diag_call_event", ""));
+        result.put("callAt", prefs.getLong("diag_call_at", 0L));
         result.put("activePairCount", active == null ? 0 : active.size());
         result.put("notificationsEnabled", NotificationManagerCompat.from(ctx).areNotificationsEnabled());
         result.put("callChannelImportance", channel == null ? -1 : channel.getImportance());

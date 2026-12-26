@@ -5,16 +5,16 @@ import {identity} from './identity'
 export const FCM_CALL_WORKER_URL = 'https://onepair-fcm.onepair-fcm.workers.dev'
 
 /** Ask the Worker to send a content-free, pair-secret-authorized incoming-call wake-up. */
-export const sendFcmCallWakeup = async (space: Space, video: boolean) => {
+export const sendFcmCallWakeup = async (space: Space, video: boolean, callId: string) => {
   const pair = space.pair
   const record = (event: string) => {
     try {
-      localStorage.setItem('onepair.fcmSenderDiagnostic', JSON.stringify({event, at: Date.now()}))
+      localStorage.setItem('onepair.fcmSenderDiagnostic', JSON.stringify({event, callId: callId.slice(0, 128), at: Date.now()}))
     } catch {
       // Diagnostics are optional and must never block call signalling.
     }
   }
-  if (!pair.id || !pair.secret || !pair.peerDevice) {
+  if (!pair.id || !pair.secret || !pair.peerDevice || !/^[A-Za-z0-9_-]{1,128}$/.test(callId)) {
     record('missing_pair_data')
     return false
   }
@@ -28,6 +28,7 @@ export const sendFcmCallWakeup = async (space: Space, video: boolean) => {
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({
         pairId: pair.id,
+        callId,
         pairSecret: pair.secret,
         recipientDevice: pair.peerDevice,
         callerName: identity.get().profile.name.trim().slice(0, 80) || 'Your pair',

@@ -145,7 +145,7 @@ export class CallController {
       // FCM is primary. If it fails, use ntfy immediately; if FCM accepts but
       // the peer still has not reconnected, use ntfy as a delayed delivery fallback.
       this.pendingNtfyFallbackTimeout = setTimeout(fallbackToNtfy, 10_000)
-      void sendFcmCallWakeup(this.space, video).then(sent => {
+      void sendFcmCallWakeup(this.space, video, id).then(sent => {
         recordCallDiagnostic(id, sent ? 'caller_fcm_worker_accepted' : 'caller_fcm_worker_failed')
         if (!sent) {
           clearTimeout(this.pendingNtfyFallbackTimeout)

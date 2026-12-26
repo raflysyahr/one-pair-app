@@ -139,11 +139,13 @@ const sendCall = async (request, env) => {
     return json({ok: false, error: 'invalid_request'}, 400)
   }
 
-  const allowedKeys = ['pairId', 'pairSecret', 'recipientDevice', 'callerName', 'video']
+  const allowedKeys = ['pairId', 'callId', 'pairSecret', 'recipientDevice', 'callerName', 'video']
   if (!body || typeof body !== 'object' || Array.isArray(body) ||
       Object.keys(body).length !== allowedKeys.length ||
       Object.keys(body).some(key => !allowedKeys.includes(key)) ||
       !isCleanId(body.pairId) ||
+      !isCleanId(body.callId) ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(body.callId) ||
       !isCleanId(body.recipientDevice) ||
       typeof body.callerName !== 'string' || body.callerName.length > 80 ||
       typeof body.video !== 'boolean') {
@@ -176,6 +178,7 @@ const sendCall = async (request, env) => {
           data: {
             type: 'call',
             pairId: body.pairId,
+            callId: body.callId,
             callerName,
             video: String(body.video),
             sentAt: String(Date.now())
