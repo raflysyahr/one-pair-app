@@ -1,6 +1,7 @@
 import type {Space} from './space'
 import {identity} from './identity'
 import {CallSignalGuard} from './call-signal-guard'
+import {recordCallDiagnostic} from './call-lifecycle-diagnostics'
 import {needsCallMediaForegroundService} from './call-service-lifecycle'
 import {nativeBridge} from './native'
 import {notifyNow, pingPartner} from './notify'
@@ -122,6 +123,7 @@ export class CallController {
   async start(video: boolean) {
     if (this.state.phase !== 'idle') return
     const id = uid()
+    recordCallDiagnostic(id, this.space.online ? 'caller_start_online' : 'caller_start_offline')
     this.set({...IDLE, phase: 'outgoing', id, video, outgoing: true})
 
     if (!this.space.online) {
@@ -134,6 +136,7 @@ export class CallController {
         void pingPartner(this.space, `📞 ${identity.get().profile.name || 'Your pair'} is trying to call you`, true)
       }
       this.set({error: `Connecting to ${name}…`})
+      recordCallDiagnostic(id, 'caller_waiting_for_peer')
       this.pendingStartTimeout = setTimeout(() => {
         if (this.pendingStart !== pending) return
         this.set({error: `${name} did not reconnect within 45 seconds. Call cancelled.`})
@@ -143,13 +146,15 @@ export class CallController {
       // the peer still has not reconnected, use ntfy as a delayed delivery fallback.
       this.pendingNtfyFallbackTimeout = setTimeout(fallbackToNtfy, 10_000)
       void sendFcmCallWakeup(this.space, video).then(sent => {
+        recordCallDiagnostic(id, sent ? 'caller_fcm_worker_accepted' : 'caller_fcm_worker_failed')
         if (!sent) {
           clearTimeout(this.pendingNtfyFallbackTimeout)
           this.pendingNtfyFallbackTimeout = undefined
           fallbackToNtfy()
         }
       })
-      void this.space.reconnect(true).catch(() => {})
+      recordCallDiagnostic(id, 'caller_reconnect_started')
+      void this.space.reconnect(true).then(() => recordCallDiagnostic(id, this.space.online ? 'caller_reconnect_online' : 'caller_reconnect_finished_offline')).catch(() => recordCallDiagnostic(id, 'caller_reconnect_failed'))
       return
     }
 
@@ -159,6 +164,7 @@ export class CallController {
   private async resumePendingStart(pending: {id: string; video: boolean}) {
     if (this.pendingStart !== pending || !this.space.online ||
         this.state.phase !== 'outgoing' || this.state.id !== pending.id) return
+    recordCallDiagnostic(pending.id, 'caller_pending_resumed_peer_online')
     this.pendingStart = null
     clearTimeout(this.pendingStartTimeout)
     this.pendingStartTimeout = undefined
@@ -171,6 +177,7 @@ export class CallController {
     if (this.state.phase !== 'outgoing' || this.state.id !== id || !this.space.online ||
         isAppHidden() || this.outgoingMediaStartingId === id) return
     this.outgoingMediaStartingId = id
+    recordCallDiagnostic(id, 'caller_media_request_started')
     const generation = ++this.mediaGeneration
     try {
       const local = await withSystemUi(() => this.getMedia(video))
@@ -179,9 +186,11 @@ export class CallController {
         local.getTracks().forEach(t => t.stop())
         return
       }
+      recordCallDiagnostic(id, 'caller_media_acquired')
       this.set({local, error: ''})
       // Promote while the user is still in the foreground: outgoing calls already hold mic/camera while ringing.
       this.setServiceForCall(true)
+      recordCallDiagnostic(id, 'caller_ring_signal_sent')
       this.space.sendCallSignal({t: 'ring', id, video})
       startRing(true)
       this.ringTimeout = setTimeout(() => {
@@ -190,6 +199,7 @@ export class CallController {
       }, RING_TIMEOUT)
     } catch (e) {
       if (generation === this.mediaGeneration && this.state.phase === 'outgoing' && this.state.id === id) {
+        recordCallDiagnostic(id, `caller_media_failed_${(e as Error).name || 'error'}`)
         this.set({...IDLE, error: `Couldn't access ${video ? 'camera/microphone' : 'microphone'}: ${(e as Error).message}`})
       }
     } finally {
@@ -349,6 +359,7 @@ export class CallController {
     const {t, id} = msg as {t: string; id: string}
     switch (t) {
       case 'ring':
+        recordCallDiagnostic(id, 'receiver_ring_signal_received')
         if (!this.incomingRingGuard.acceptIncomingRing(id)) {
           this.space.sendCallSignal({t: 'busy', id})
           return
@@ -359,6 +370,7 @@ export class CallController {
         }
         this.pendingRemote = null
         this.set({...IDLE, phase: 'incoming', id, video: !!msg.video})
+        recordCallDiagnostic(id, 'receiver_incoming_phase_set')
         if (isAppHidden()) this.showCallNotification()
         else {
           startRing(false)
