@@ -15,6 +15,7 @@ import {ACCENTS, COMMUNITY_TURN, iceServers, settings, type IceServer, type Lock
 import {getSpace, reconnectAll, unpairSpace, useActiveSpace, useSpaceIds, useSpaceVersion} from '../lib/spaces'
 import {cx, todayKey} from '../lib/util'
 import {putMedia} from '../lib/idb'
+import {readCallDiagnostics, type CallDiagnosticEvent} from '../lib/call-lifecycle-diagnostics'
 
 declare const __APP_VERSION__: string
 
@@ -322,7 +323,9 @@ const Connection = () => {
   const [fcmDiagnostics, setFcmDiagnostics] = useState<Awaited<ReturnType<NonNullable<typeof nativeBridge>['fcmDiagnostics']>> | null>(null)
   const [fcmSenderDiagnostic, setFcmSenderDiagnostic] = useState<{event: string; at: number} | null>(null)
   const [fcmTopicSyncDiagnostic, setFcmTopicSyncDiagnostic] = useState<{event: string; at: number} | null>(null)
+  const [callDiagnostics, setCallDiagnostics] = useState<CallDiagnosticEvent[]>([])
   const refreshFcmDiagnostics = () => {
+    setCallDiagnostics(readCallDiagnostics())
     nativeBridge?.fcmDiagnostics().then(setFcmDiagnostics).catch(() => setFcmDiagnostics(null))
     try {
       const sender = JSON.parse(localStorage.getItem('onepair.fcmSenderDiagnostic') || 'null')
@@ -422,6 +425,10 @@ const Connection = () => {
                 `Call channel importance: ${fcmDiagnostics.callChannelImportance}`,
                 `Keep-alive service: ${fcmDiagnostics.keepAliveRunning}`
               ].join('\n')}</pre>
+            <div style={{borderTop: '1px solid var(--border)', marginTop: 10, paddingTop: 10}}>
+              <strong className="small">Call lifecycle timeline</strong>
+              <pre className="tiny muted" style={{whiteSpace: 'pre-wrap', marginBottom: 0}}>{callDiagnostics.length ? callDiagnostics.slice(-20).map((item: CallDiagnosticEvent) => `${new Date(item.at).toLocaleTimeString()} | ${item.id} | ${item.event}`).join('\n') : 'No call lifecycle events recorded yet.'}</pre>
+            </div>
             ) : <p className="tiny muted">Diagnostics unavailable. Tap Refresh after opening OnePair.</p>}
           </div>
         </div>
