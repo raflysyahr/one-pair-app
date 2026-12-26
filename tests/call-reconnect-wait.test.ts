@@ -49,10 +49,12 @@ describe('outgoing call reconnect wait', () => {
     const controller = new CallController(space as unknown as Space)
 
     await controller.start(false)
+    const callId = controller.state.id
     expect(controller.state.phase).toBe('outgoing')
     expect(controller.state.local).toBeNull()
     expect(space.reconnect).toHaveBeenCalledWith(true)
-    expect(sendFcmCallWakeup).toHaveBeenCalledWith(space, false)
+    expect(sendFcmCallWakeup).toHaveBeenCalledWith(space, false, callId)
+    expect(callId).toMatch(/^[A-Za-z0-9_-]{1,128}$/)
     await Promise.resolve()
     expect(pingPartner).not.toHaveBeenCalled()
 
