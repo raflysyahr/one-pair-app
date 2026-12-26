@@ -425,11 +425,11 @@ const Connection = () => {
                 `Call channel importance: ${fcmDiagnostics.callChannelImportance}`,
                 `Keep-alive service: ${fcmDiagnostics.keepAliveRunning}`
               ].join('\n')}</pre>
+            ) : <p className="tiny muted">Diagnostics unavailable. Tap Refresh after opening OnePair.</p>}
             <div style={{borderTop: '1px solid var(--border)', marginTop: 10, paddingTop: 10}}>
               <strong className="small">Call lifecycle timeline</strong>
               <pre className="tiny muted" style={{whiteSpace: 'pre-wrap', marginBottom: 0}}>{callDiagnostics.length ? callDiagnostics.slice(-20).map((item: CallDiagnosticEvent) => `${new Date(item.at).toLocaleTimeString()} | ${item.id} | ${item.event}`).join('\n') : 'No call lifecycle events recorded yet.'}</pre>
             </div>
-            ) : <p className="tiny muted">Diagnostics unavailable. Tap Refresh after opening OnePair.</p>}
           </div>
         </div>
       )}
