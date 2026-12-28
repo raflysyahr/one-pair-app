@@ -332,6 +332,10 @@ public class OnePairNativePlugin extends Plugin {
     }
 
     static boolean showIncomingCall(Context ctx, String name, boolean video, String pairId, String callId) {
+        return showIncomingCall(ctx, name, video, pairId, callId, false);
+    }
+
+    static boolean showIncomingCall(Context ctx, String name, boolean video, String pairId, String callId, boolean allowHandled) {
         if (ctx == null || pairId == null || pairId.isEmpty() || pairId.length() > 128) return false;
         createChannels(ctx);
         String safeName = name == null ? "Your pair" : name.replaceAll("[\\r\\n]", " ").trim();
@@ -365,14 +369,21 @@ public class OnePairNativePlugin extends Plugin {
         try {
             Notification n = b.build();
             n.flags |= Notification.FLAG_INSISTENT;
-            if (callId != null && !callId.isEmpty()) {
-                ctx.getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE).edit()
-                    .putString("active_call_notification_id", callId)
-                    .apply();
+            synchronized (HANDLED_CALL_LOCK) {
+                // Serialize the final handled check with markCallHandled(): a late FCM
+                // must not race a P2P ring/answer and resurrect a dismissed notification.
+                if (!allowHandled && callId != null && isCallHandled(ctx, callId)) {
+                    recordFcmDiagnostic(ctx, "notification", "suppressed_handled_call");
+                    return false;
+                }
+                if (callId != null && !callId.isEmpty()) {
+                    ctx.getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE).edit()
+                        .putString("active_call_notification_id", callId)
+                        .apply();
+                }
+                // Keep the call notification independent from the foreground-service notification.
+                NotificationManagerCompat.from(ctx).notify(CALL_ID, n);
             }
-            // Keep the call notification independent from the foreground-service notification.
-            // This prevents a ring from replacing the persistent reachability notification.
-            NotificationManagerCompat.from(ctx).notify(CALL_ID, n);
             recordFcmDiagnostic(ctx, "notification", "posted_standalone");
             return true;
         } catch (SecurityException error) {
@@ -406,7 +417,8 @@ public class OnePairNativePlugin extends Plugin {
                 call.getString("name", "Your pair"),
                 Boolean.TRUE.equals(call.getBoolean("video", false)),
                 pairId,
-                call.getString("callId", "")
+                call.getString("callId", ""),
+                true
             );
             call.resolve();
         } catch (RuntimeException error) {
