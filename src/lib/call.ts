@@ -147,6 +147,7 @@ export class CallController {
       this.pendingStartTimeout = setTimeout(() => {
         if (this.pendingStart !== pending) return
         this.set({error: `${name} did not reconnect within 45 seconds. Call cancelled.`})
+        void sendFcmCallWakeup(this.space, video, id, 'cancel')
         this.finish(true)
       }, RING_TIMEOUT)
       // FCM is primary. If it fails, use ntfy immediately; if FCM accepts but
@@ -201,6 +202,7 @@ export class CallController {
       startRing(true)
       this.ringTimeout = setTimeout(() => {
         this.space.sendCallSignal({t: 'cancel', id})
+        void sendFcmCallWakeup(this.space, video, id, 'cancel')
         this.finish()
       }, RING_TIMEOUT)
     } catch (e) {
@@ -252,6 +254,7 @@ export class CallController {
     void nativeBridge?.markCallHandled({callId: this.state.id}).catch(() => {})
     const wasPending = !!this.pendingStart
     this.space.sendCallSignal({t: this.state.phase === 'outgoing' ? 'cancel' : 'end', id: this.state.id})
+    if (this.state.outgoing) void sendFcmCallWakeup(this.space, this.state.video, this.state.id, 'cancel')
     this.finish()
     if (wasPending) this.set({error: ''})
   }
