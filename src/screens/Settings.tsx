@@ -417,6 +417,8 @@ const Connection = () => {
                 `FCM call: ${fcmDiagnostics.callEvent || 'not correlated'}`,
                 `FCM call ID: ${fcmDiagnostics.callId || '—'}`,
                 `FCM call time: ${fcmDiagnostics.callAt ? new Date(fcmDiagnostics.callAt).toLocaleString() : '—'}`,
+                `Service lifecycle: ${fcmDiagnostics.serviceEvent || 'not recorded'}`,
+                `Service event time: ${fcmDiagnostics.serviceAt ? new Date(fcmDiagnostics.serviceAt).toLocaleString() : '—'}`,
                 `FCM time: ${fcmDiagnostics.messageAt ? new Date(fcmDiagnostics.messageAt).toLocaleString() : '—'}`,
                 `Topic: ${fcmDiagnostics.topicEvent || 'not synced'}`,
                 `Topic sync: ${fcmTopicSyncDiagnostic?.event || 'no sync recorded'}`,
