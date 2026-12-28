@@ -38,6 +38,12 @@ public final class OnePairFirebaseMessagingService extends FirebaseMessagingServ
         }
 
         String pairId = data.get("pairId");
+        if ("cancel".equals(data.get("type"))) {
+            OnePairNativePlugin.markCallHandled(ctx, callId);
+            OnePairNativePlugin.recordFcmDiagnostic(ctx, "message", "cancel_processed");
+            OnePairNativePlugin.recordFcmCallDiagnostic(ctx, callId, "cancel_processed");
+            return;
+        }
         String callerName = data.get("callerName");
         if (callerName == null || callerName.trim().isEmpty()) callerName = "Your pair";
         if (callerName.length() > 80) callerName = callerName.substring(0, 80);
