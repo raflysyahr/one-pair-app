@@ -58,6 +58,20 @@ public class FcmMessageDecisionTest {
     }
 
     @Test
+    public void acceptsCancellationForActivePair() {
+        Map<String, String> data = callData("pair-1");
+        data.put("type", "cancel");
+        assertNull(FcmMessageDecision.rejectionReason(data, set("pair-1")));
+    }
+
+    @Test
+    public void rejectsUnknownMessageTypes() {
+        Map<String, String> data = callData("pair-1");
+        data.put("type", "other");
+        assertEquals("ignored_wrong_type", FcmMessageDecision.rejectionReason(data, set("pair-1")));
+    }
+
+    @Test
     public void acceptsCallForActivePair() {
         assertNull(FcmMessageDecision.rejectionReason(callData("pair-1"), set("pair-1")));
     }
