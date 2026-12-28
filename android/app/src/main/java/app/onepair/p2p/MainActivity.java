@@ -24,7 +24,7 @@ public class MainActivity extends BridgeActivity {
     private boolean isIncomingCallIntent(Intent intent) {
         if (intent == null) return false;
         String action = intent.getStringExtra(OnePairNativePlugin.EXTRA_CALL_ACTION);
-        return "show".equals(action) || "answer".equals(action);
+        return "show".equals(action) || "fullscreen".equals(action) || "answer".equals(action);
     }
 
     /** Record that the call notification's Activity PendingIntent actually opened this Activity. */
@@ -33,7 +33,9 @@ public class MainActivity extends BridgeActivity {
         String callId = intent.getStringExtra(OnePairNativePlugin.EXTRA_CALL_ID);
         if (callId == null || callId.isEmpty()) return;
         String action = intent.getStringExtra(OnePairNativePlugin.EXTRA_CALL_ACTION);
-        String event = "activity_opened_from_notification_" + ("answer".equals(action) ? "answer" : "show");
+        String event = "fullscreen".equals(action)
+            ? "full_screen_intent_opened"
+            : "notification_activity_opened_" + ("answer".equals(action) ? "answer" : "show");
         OnePairNativePlugin.recordFcmCallDiagnostic(this, callId, event);
     }
 
