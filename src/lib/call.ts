@@ -191,6 +191,7 @@ export class CallController {
       if (generation !== this.mediaGeneration || this.state.phase !== 'outgoing' ||
           this.state.id !== id || !this.space.online || isAppHidden()) {
         local.getTracks().forEach(t => t.stop())
+        void sendFcmCallWakeup(this.space, video, id, 'cancel')
         return
       }
       recordCallDiagnostic(id, 'caller_media_acquired')
@@ -208,6 +209,7 @@ export class CallController {
     } catch (e) {
       if (generation === this.mediaGeneration && this.state.phase === 'outgoing' && this.state.id === id) {
         recordCallDiagnostic(id, `caller_media_failed_${(e as Error).name || 'error'}`)
+        void sendFcmCallWakeup(this.space, video, id, 'cancel')
         this.set({...IDLE, error: `Couldn't access ${video ? 'camera/microphone' : 'microphone'}: ${(e as Error).message}`})
       }
     } finally {
