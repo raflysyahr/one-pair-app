@@ -29,7 +29,7 @@ export const sendFcmCallWakeup = async (space: Space, video: boolean, callId: st
       body: JSON.stringify({
         pairId: pair.id,
         callId,
-        type,
+        ...(type === 'cancel' ? {type} : {}),
         pairSecret: pair.secret,
         recipientDevice: pair.peerDevice,
         callerName: identity.get().profile.name.trim().slice(0, 80) || 'Your pair',
