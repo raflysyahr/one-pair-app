@@ -465,6 +465,8 @@ public class OnePairNativePlugin extends Plugin {
         result.put("callId", prefs.getString("diag_call_id", ""));
         result.put("callEvent", prefs.getString("diag_call_event", ""));
         result.put("callAt", prefs.getLong("diag_call_at", 0L));
+        result.put("serviceEvent", prefs.getString("diag_service_event", ""));
+        result.put("serviceAt", prefs.getLong("diag_service_at", 0L));
         result.put("activePairCount", active == null ? 0 : active.size());
         result.put("notificationsEnabled", NotificationManagerCompat.from(ctx).areNotificationsEnabled());
         result.put("callChannelImportance", channel == null ? -1 : channel.getImportance());
