@@ -73,6 +73,8 @@ public class OnePairNativePlugin extends Plugin {
     private static OnePairNativePlugin instance;
     private static String pendingAction;
     private static String pendingActionPairId;
+    private static final Object HANDLED_CALL_LOCK = new Object();
+    private static final long HANDLED_CALL_TTL_MS = 5 * 60 * 1000L;
     private static String pendingRoute;
     private BroadcastReceiver declineReceiver;
 
@@ -83,6 +85,8 @@ public class OnePairNativePlugin extends Plugin {
         declineReceiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context c, Intent i) {
+                String callId = i.getStringExtra(EXTRA_CALL_ID);
+                markCallHandled(c, callId);
                 stopRinging(c);
                 emitCallAction("decline", i.getStringExtra(EXTRA_PAIR_ID));
             }
@@ -145,11 +149,14 @@ public class OnePairNativePlugin extends Plugin {
         }
         String action = intent.getStringExtra(EXTRA_CALL_ACTION);
         String pairId = intent.getStringExtra(EXTRA_PAIR_ID);
+        String callId = intent.getStringExtra(EXTRA_CALL_ID);
         if (action == null) return;
         // Keep the web layer contract stable while allowing native diagnostics to distinguish FSI launches.
         if ("fullscreen".equals(action)) action = "show";
         intent.removeExtra(EXTRA_CALL_ACTION);
         intent.removeExtra(EXTRA_PAIR_ID);
+        intent.removeExtra(EXTRA_CALL_ID);
+        if ("answer".equals(action) || "decline".equals(action)) markCallHandled(activity, callId);
         if (Build.VERSION.SDK_INT >= 27) {
             // Let the incoming-call screen appear over the lock screen and wake the display.
             activity.setShowWhenLocked(true);
@@ -264,6 +271,61 @@ public class OnePairNativePlugin extends Plugin {
             .apply();
     }
 
+    static boolean isCallHandled(Context ctx, String callId) {
+        if (ctx == null || callId == null || callId.isEmpty()) return false;
+        synchronized (HANDLED_CALL_LOCK) {
+            SharedPreferences prefs = ctx.getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE);
+            long now = System.currentTimeMillis();
+            Set<String> stored = prefs.getStringSet("handled_call_ids", Collections.emptySet());
+            Set<String> fresh = new HashSet<>();
+            boolean handled = false;
+            for (String entry : stored) {
+                int separator = entry.lastIndexOf(':');
+                if (separator <= 0) continue;
+                String id = entry.substring(0, separator);
+                long at;
+                try { at = Long.parseLong(entry.substring(separator + 1)); }
+                catch (NumberFormatException ignored) { continue; }
+                if (now - at > HANDLED_CALL_TTL_MS || at > now + 60_000L) continue;
+                fresh.add(entry);
+                if (callId.equals(id)) handled = true;
+            }
+            prefs.edit().putStringSet("handled_call_ids", fresh).apply();
+            return handled;
+        }
+    }
+
+    static void markCallHandled(Context ctx, String callId) {
+        if (ctx == null || callId == null || !callId.matches("[A-Za-z0-9_-]{1,128}")) return;
+        boolean cancelNotification = false;
+        synchronized (HANDLED_CALL_LOCK) {
+            SharedPreferences prefs = ctx.getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE);
+            long now = System.currentTimeMillis();
+            Set<String> stored = prefs.getStringSet("handled_call_ids", Collections.emptySet());
+            Set<String> fresh = new HashSet<>();
+            for (String entry : stored) {
+                int separator = entry.lastIndexOf(':');
+                if (separator <= 0) continue;
+                try {
+                    long at = Long.parseLong(entry.substring(separator + 1));
+                    if (now - at <= HANDLED_CALL_TTL_MS && at <= now + 60_000L) fresh.add(entry);
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            fresh.add(callId + ":" + now);
+            prefs.edit().putStringSet("handled_call_ids", fresh).apply();
+            cancelNotification = callId.equals(prefs.getString("active_call_notification_id", ""));
+            if (cancelNotification) prefs.edit().remove("active_call_notification_id").apply();
+        }
+        if (cancelNotification) NotificationManagerCompat.from(ctx).cancel(CALL_ID);
+    }
+
+    @PluginMethod
+    public void markCallHandled(PluginCall call) {
+        markCallHandled(getContext(), call.getString("callId", ""));
+        call.resolve();
+    }
+
     /** Shared by the Capacitor bridge and the background Firebase service. */
     static boolean showIncomingCall(Context ctx, String name, boolean video, String pairId) {
         return showIncomingCall(ctx, name, video, pairId, null);
@@ -278,6 +340,7 @@ public class OnePairNativePlugin extends Plugin {
 
         Intent decline = new Intent(ACTION_DECLINE).setPackage(ctx.getPackageName());
         decline.putExtra(EXTRA_PAIR_ID, pairId);
+        if (callId != null && !callId.isEmpty()) decline.putExtra(EXTRA_CALL_ID, callId);
         PendingIntent declinePi = PendingIntent.getBroadcast(ctx, 2, decline, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         PendingIntent ringing = callActivityIntent(ctx, 3, "show", pairId, callId);
         PendingIntent fullScreen = callActivityIntent(ctx, 5, "fullscreen", pairId, callId);
@@ -302,6 +365,11 @@ public class OnePairNativePlugin extends Plugin {
         try {
             Notification n = b.build();
             n.flags |= Notification.FLAG_INSISTENT;
+            if (callId != null && !callId.isEmpty()) {
+                ctx.getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE).edit()
+                    .putString("active_call_notification_id", callId)
+                    .apply();
+            }
             // Keep the call notification independent from the foreground-service notification.
             // This prevents a ring from replacing the persistent reachability notification.
             NotificationManagerCompat.from(ctx).notify(CALL_ID, n);
