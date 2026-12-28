@@ -218,8 +218,9 @@ export class CallController {
     // The ring timeout must not keep running once answered – it would hang up the live call.
     clearTimeout(this.ringTimeout)
     stopRing()
-    nativeBridge?.cancelCall()
     const callId = this.state.id
+    void nativeBridge?.markCallHandled({callId}).catch(() => {})
+    nativeBridge?.cancelCall()
     const generation = ++this.mediaGeneration
     try {
       const local = await withSystemUi(() => this.getMedia(this.state.video))
@@ -241,12 +242,14 @@ export class CallController {
 
   decline() {
     if (this.state.phase !== 'incoming') return
+    void nativeBridge?.markCallHandled({callId: this.state.id}).catch(() => {})
     this.space.sendCallSignal({t: 'decline', id: this.state.id})
     this.finish()
   }
 
   hangup() {
     if (this.state.phase === 'idle') return
+    void nativeBridge?.markCallHandled({callId: this.state.id}).catch(() => {})
     const wasPending = !!this.pendingStart
     this.space.sendCallSignal({t: this.state.phase === 'outgoing' ? 'cancel' : 'end', id: this.state.id})
     this.finish()
@@ -366,6 +369,7 @@ export class CallController {
     switch (t) {
       case 'ring':
         recordCallDiagnostic(id, 'receiver_ring_signal_received')
+        void nativeBridge?.markCallHandled({callId: id}).catch(() => {})
         if (!this.incomingRingGuard.acceptIncomingRing(id)) {
           this.space.sendCallSignal({t: 'busy', id})
           return
@@ -466,6 +470,7 @@ export class CallController {
     stopRing()
     nativeBridge?.cancelCall()
     const s = this.state
+    if (s.id) void nativeBridge?.markCallHandled({callId: s.id}).catch(() => {})
     if (needsCallMediaForegroundService(s.phase)) this.setServiceForCall(false)
     // Missed incoming call while away → leave a normal notification behind.
     if (s.phase === 'incoming' && isAppHidden()) notifyNow(this.space.peerProfile().name, `Missed ${s.video ? 'video' : 'voice'} call`, {pairId: this.space.pair.id, tab: 'chat'})
