@@ -125,6 +125,13 @@ export class CallController {
     const id = uid()
     recordCallDiagnostic(id, this.space.online ? 'caller_start_online' : 'caller_start_offline')
     this.set({...IDLE, phase: 'outgoing', id, video, outgoing: true})
+    // Send one wake-up for every call attempt, even if the peer currently appears online.
+    const fcmWakeup = sendFcmCallWakeup(this.space, video, id)
+      .then(sent => {
+        recordCallDiagnostic(id, sent ? 'caller_fcm_worker_accepted' : 'caller_fcm_worker_failed')
+        return sent
+      })
+      .catch(() => false)
 
     if (!this.space.online) {
       const pending = {id, video, ntfySent: false}
@@ -145,8 +152,7 @@ export class CallController {
       // FCM is primary. If it fails, use ntfy immediately; if FCM accepts but
       // the peer still has not reconnected, use ntfy as a delayed delivery fallback.
       this.pendingNtfyFallbackTimeout = setTimeout(fallbackToNtfy, 10_000)
-      void sendFcmCallWakeup(this.space, video, id).then(sent => {
-        recordCallDiagnostic(id, sent ? 'caller_fcm_worker_accepted' : 'caller_fcm_worker_failed')
+      void fcmWakeup.then(sent => {
         if (!sent) {
           clearTimeout(this.pendingNtfyFallbackTimeout)
           this.pendingNtfyFallbackTimeout = undefined
