@@ -651,10 +651,14 @@ public class OnePairNativePlugin extends Plugin {
     @PluginMethod
     public void setKeepAliveEnabled(PluginCall call) {
         boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", true));
-        getContext().getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE)
+        boolean saved = getContext().getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE)
             .edit()
             .putBoolean("keep_alive_enabled", enabled)
-            .apply();
+            .commit();
+        if (!saved) {
+            call.reject("Could not persist the background reachability setting");
+            return;
+        }
         call.resolve();
     }
 
