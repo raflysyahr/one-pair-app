@@ -146,6 +146,8 @@ public class OnePairNativePlugin extends Plugin {
         String action = intent.getStringExtra(EXTRA_CALL_ACTION);
         String pairId = intent.getStringExtra(EXTRA_PAIR_ID);
         if (action == null) return;
+        // Keep the web layer contract stable while allowing native diagnostics to distinguish FSI launches.
+        if ("fullscreen".equals(action)) action = "show";
         intent.removeExtra(EXTRA_CALL_ACTION);
         intent.removeExtra(EXTRA_PAIR_ID);
         if (Build.VERSION.SDK_INT >= 27) {
@@ -278,6 +280,7 @@ public class OnePairNativePlugin extends Plugin {
         decline.putExtra(EXTRA_PAIR_ID, pairId);
         PendingIntent declinePi = PendingIntent.getBroadcast(ctx, 2, decline, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         PendingIntent ringing = callActivityIntent(ctx, 3, "show", pairId, callId);
+        PendingIntent fullScreen = callActivityIntent(ctx, 5, "fullscreen", pairId, callId);
 
         Person caller = new Person.Builder().setName(safeName).setImportant(true).build();
         NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, CH_CALLS)
@@ -292,7 +295,7 @@ public class OnePairNativePlugin extends Plugin {
             .setTimeoutAfter(50_000)
             .setAutoCancel(false)
             .setContentIntent(ringing)
-            .setFullScreenIntent(ringing, true)
+            .setFullScreenIntent(fullScreen, true)
             .setStyle(NotificationCompat.CallStyle.forIncomingCall(
                 caller, declinePi, callActivityIntent(ctx, 4, "answer", pairId, callId)
             ).setIsVideo(video));
