@@ -5,7 +5,7 @@ import {identity} from './identity'
 export const FCM_CALL_WORKER_URL = 'https://onepair-fcm.onepair-fcm.workers.dev'
 
 /** Ask the Worker to send a content-free, pair-secret-authorized incoming-call wake-up. */
-export const sendFcmCallWakeup = async (space: Space, video: boolean, callId: string) => {
+export const sendFcmCallWakeup = async (space: Space, video: boolean, callId: string, type: 'call' | 'cancel' = 'call') => {
   const pair = space.pair
   const record = (event: string) => {
     try {
@@ -29,6 +29,7 @@ export const sendFcmCallWakeup = async (space: Space, video: boolean, callId: st
       body: JSON.stringify({
         pairId: pair.id,
         callId,
+        type,
         pairSecret: pair.secret,
         recipientDevice: pair.peerDevice,
         callerName: identity.get().profile.name.trim().slice(0, 80) || 'Your pair',
