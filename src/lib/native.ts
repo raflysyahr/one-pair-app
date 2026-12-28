@@ -10,6 +10,7 @@ type OnePairNative = {
   subscribeToTopic(o: {topic: string}): Promise<void>
   unsubscribeFromTopic(o: {topic: string}): Promise<void>
   clearMessages(): Promise<void>
+  setKeepAliveEnabled(o: {enabled: boolean}): Promise<void>
   startKeepAlive(o?: {callAudio?: boolean; callVideo?: boolean; preserveCallMedia?: boolean}): Promise<void>
   stopKeepAlive(): Promise<void>
   batteryStatus(): Promise<{unrestricted: boolean; serviceRunning: boolean; callMediaTypesReady: boolean; lastStartError: string | null}>
