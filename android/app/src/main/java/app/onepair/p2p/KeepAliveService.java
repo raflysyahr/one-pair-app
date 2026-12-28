@@ -130,10 +130,12 @@ public class KeepAliveService extends Service {
     public void onCreate() {
         super.onCreate();
         instance = this;
+        OnePairNativePlugin.recordFcmDiagnostic(this, "service", "service_created");
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        OnePairNativePlugin.recordFcmDiagnostic(this, "service", "service_start_requested");
         ensureChannel(this);
         boolean requestedAudio = intent != null && intent.getBooleanExtra(EXTRA_CALL_AUDIO, false);
         boolean requestedVideo = intent != null && intent.getBooleanExtra(EXTRA_CALL_VIDEO, false);
@@ -162,17 +164,21 @@ public class KeepAliveService extends Service {
                 || ((!audio || (type & ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) != 0)
                 && (!video || (type & ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA) != 0));
             lastStartError = null;
+            OnePairNativePlugin.recordFcmDiagnostic(this, "service", "service_foreground_started");
         } catch (Exception e) {
             // Keep basic reachability where possible, but do not report call media types as active.
             callMediaTypesReady = false;
             lastStartError = describeError(e);
+            OnePairNativePlugin.recordFcmDiagnostic(this, "service", "service_foreground_start_failed");
             try {
                 activeForegroundType = Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING : 0;
                 ServiceCompat.startForeground(this, ID, n, activeForegroundType);
                 running = true;
+                OnePairNativePlugin.recordFcmDiagnostic(this, "service", "service_fallback_foreground_started");
             } catch (Exception fallbackError) {
                 lastStartError = lastStartError + "; fallback failed: " + describeError(fallbackError);
                 running = false;
+                OnePairNativePlugin.recordFcmDiagnostic(this, "service", "service_fallback_start_failed");
                 stopSelf();
             }
         }
@@ -210,13 +216,15 @@ public class KeepAliveService extends Service {
      */
     @Override
     public void onTaskRemoved(Intent rootIntent) {
-        // Manifest uses android:stopWithTask="false". Do not stop the service here;
-        // explicit user opt-out continues to use KeepAliveService.stop().
+        // Mirrors Linphone's CorePushService: task removal is diagnostic only.
+        // Explicit user opt-out continues to use KeepAliveService.stop().
+        OnePairNativePlugin.recordFcmDiagnostic(this, "service", "service_task_removed");
         super.onTaskRemoved(rootIntent);
     }
 
     @Override
     public void onDestroy() {
+        OnePairNativePlugin.recordFcmDiagnostic(this, "service", "service_destroyed");
         if (instance == this) instance = null;
         running = false;
         callMediaTypesReady = false;
