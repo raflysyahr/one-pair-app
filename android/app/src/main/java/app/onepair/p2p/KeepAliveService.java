@@ -216,9 +216,17 @@ public class KeepAliveService extends Service {
      */
     @Override
     public void onTaskRemoved(Intent rootIntent) {
-        // Mirrors Linphone's CorePushService: task removal is diagnostic only.
-        // Explicit user opt-out continues to use KeepAliveService.stop().
-        OnePairNativePlugin.recordFcmDiagnostic(this, "service", "service_task_removed");
+        boolean keepAliveEnabled = getSharedPreferences("onepair_fcm", MODE_PRIVATE)
+            .getBoolean("keep_alive_enabled", true);
+        if (!keepAliveEnabled) {
+            OnePairNativePlugin.recordFcmDiagnostic(this, "service", "service_task_removed_keepalive_disabled");
+            stopSelf();
+            super.onTaskRemoved(rootIntent);
+            return;
+        }
+
+        // The user opted in: preserve the current service and call-media foreground type.
+        OnePairNativePlugin.recordFcmDiagnostic(this, "service", "service_task_removed_keepalive_enabled");
         super.onTaskRemoved(rootIntent);
     }
 
