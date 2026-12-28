@@ -22,11 +22,6 @@ public final class OnePairFirebaseMessagingService extends FirebaseMessagingServ
         OnePairNativePlugin.recordFcmDiagnostic(ctx, "message", "received");
         String callId = data == null ? null : data.get("callId");
         OnePairNativePlugin.recordFcmCallDiagnostic(ctx, callId, "received");
-        if (OnePairNativePlugin.isCallHandled(ctx, callId)) {
-            OnePairNativePlugin.recordFcmDiagnostic(ctx, "message", "ignored_handled_call");
-            OnePairNativePlugin.recordFcmCallDiagnostic(ctx, callId, "ignored_handled_call");
-            return;
-        }
 
         SharedPreferences prefs = ctx.getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE);
         Set<String> active = prefs.getStringSet("active_pair_ids", Collections.emptySet());
@@ -39,9 +34,16 @@ public final class OnePairFirebaseMessagingService extends FirebaseMessagingServ
 
         String pairId = data.get("pairId");
         if ("cancel".equals(data.get("type"))) {
+            // Cancellation must still dismiss a notification even if P2P already marked
+            // this call handled and the JavaScript layer re-posted its ringing notification.
             OnePairNativePlugin.markCallHandled(ctx, callId);
             OnePairNativePlugin.recordFcmDiagnostic(ctx, "message", "cancel_processed");
             OnePairNativePlugin.recordFcmCallDiagnostic(ctx, callId, "cancel_processed");
+            return;
+        }
+        if (OnePairNativePlugin.isCallHandled(ctx, callId)) {
+            OnePairNativePlugin.recordFcmDiagnostic(ctx, "message", "ignored_handled_call");
+            OnePairNativePlugin.recordFcmCallDiagnostic(ctx, callId, "ignored_handled_call");
             return;
         }
         String callerName = data.get("callerName");
