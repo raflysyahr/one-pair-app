@@ -4,7 +4,7 @@ import {isNative} from './platform'
 /** Bridge to android/app/src/main/java/app/onepair/p2p/OnePairNativePlugin.java */
 type OnePairNative = {
   show(o: {id: number; title: string; body: string; route?: string}): Promise<void>
-  showCall(o: {name: string; video: boolean; pairId: string}): Promise<void>
+  showCall(o: {name: string; video: boolean; pairId: string; callId: string}): Promise<void>
   cancelCall(): Promise<void>
   markCallHandled(o: {callId: string}): Promise<void>
   setActivePairIds(o: {pairIdsJson: string}): Promise<void>
