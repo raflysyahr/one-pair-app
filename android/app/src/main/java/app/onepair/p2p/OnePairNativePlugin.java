@@ -302,14 +302,10 @@ public class OnePairNativePlugin extends Plugin {
         try {
             Notification n = b.build();
             n.flags |= Notification.FLAG_INSISTENT;
-            if (KeepAliveService.showRinging(ctx, n)) {
-                recordFcmDiagnostic(ctx, "notification", "posted_foreground");
-            } else {
-                Notification standalone = b.build();
-                standalone.flags |= Notification.FLAG_INSISTENT;
-                NotificationManagerCompat.from(ctx).notify(CALL_ID, standalone);
-                recordFcmDiagnostic(ctx, "notification", "posted_standalone");
-            }
+            // Keep the call notification independent from the foreground-service notification.
+            // This prevents a ring from replacing the persistent reachability notification.
+            NotificationManagerCompat.from(ctx).notify(CALL_ID, n);
+            recordFcmDiagnostic(ctx, "notification", "posted_standalone");
             return true;
         } catch (SecurityException error) {
             recordFcmDiagnostic(ctx, "notification", "failed_security_exception");
@@ -350,8 +346,9 @@ public class OnePairNativePlugin extends Plugin {
     }
 
     static void stopRinging(Context ctx) {
+        // Cancel only the independent call notification; leave KeepAliveService's
+        // foreground notification and its active call-media type untouched.
         NotificationManagerCompat.from(ctx).cancel(CALL_ID);
-        KeepAliveService.stopRinging(ctx);
     }
 
     /** Chat is on screen: remove message notifications (keeps the service and call notifications). */
