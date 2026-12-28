@@ -201,23 +201,17 @@ public class KeepAliveService extends Service {
         return error.getClass().getSimpleName() + (message == null || message.isEmpty() ? "" : ": " + message);
     }
 
-    /** Swiped away from recents: the web layer is gone, so tell the user they're no longer reachable. */
+    /**
+     * The Activity task was swiped from Recents. Keep this foreground service running:
+     * FCM can still post a standalone incoming-call notification, and keeping the
+     * service alive lets it promote that notification to the foreground CallStyle.
+     * Android/OEM policy may still stop the process, so FCM remains the independent
+     * wake-up path and this callback must never claim that delivery is guaranteed.
+     */
     @Override
     public void onTaskRemoved(Intent rootIntent) {
-        try {
-            Notification n = new NotificationCompat.Builder(this, OnePairNativePlugin.CH_MESSAGES)
-                .setSmallIcon(R.drawable.ic_stat_heart)
-                .setColor(0xFFE8577E)
-                .setContentTitle("OnePair was closed")
-                .setContentText("Tap to stay reachable for messages and calls")
-                .setAutoCancel(true)
-                .setContentIntent(openApp())
-                .build();
-            NotificationManagerCompat.from(this).notify(CLOSED_ID, n);
-        } catch (SecurityException ignored) {
-            // notifications not permitted
-        }
-        stopSelf();
+        // Manifest uses android:stopWithTask="false". Do not stop the service here;
+        // explicit user opt-out continues to use KeepAliveService.stop().
         super.onTaskRemoved(rootIntent);
     }
 
