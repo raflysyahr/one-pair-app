@@ -37,7 +37,9 @@ public class FcmMessageDecisionTest {
     public void rejectsMissingOrInvalidCallIds() {
         Map<String, String> data = callData("pair-1");
         data.remove("callId");
-        assertNull(FcmMessageDecision.rejectionReason(data, set("pair-1")));
+        assertEquals("ignored_invalid_call_id", FcmMessageDecision.rejectionReason(data, set("pair-1")));
+        data.put("callId", "");
+        assertEquals("ignored_invalid_call_id", FcmMessageDecision.rejectionReason(data, set("pair-1")));
         data.put("callId", "bad call id");
         assertEquals("ignored_invalid_call_id", FcmMessageDecision.rejectionReason(data, set("pair-1")));
     }
