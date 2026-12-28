@@ -140,13 +140,15 @@ const sendCall = async (request, env) => {
   }
 
   const allowedKeys = ['pairId', 'callId', 'type', 'pairSecret', 'recipientDevice', 'callerName', 'video']
+  const hasOptionalType = body && typeof body === 'object' && !Array.isArray(body) &&
+    Object.prototype.hasOwnProperty.call(body, 'type')
   if (!body || typeof body !== 'object' || Array.isArray(body) ||
-      Object.keys(body).length !== allowedKeys.length ||
+      Object.keys(body).length !== (hasOptionalType ? allowedKeys.length : allowedKeys.length - 1) ||
       Object.keys(body).some(key => !allowedKeys.includes(key)) ||
       !isCleanId(body.pairId) ||
       !isCleanId(body.callId) ||
       !/^[A-Za-z0-9_-]{1,128}$/.test(body.callId) ||
-      !['call', 'cancel'].includes(body.type) ||
+      (hasOptionalType && !['call', 'cancel'].includes(body.type)) ||
       !isCleanId(body.recipientDevice) ||
       typeof body.callerName !== 'string' || body.callerName.length > 80 ||
       typeof body.video !== 'boolean') {
@@ -177,7 +179,7 @@ const sendCall = async (request, env) => {
         message: {
           topic,
           data: {
-            type: body.type,
+            type: body.type || 'call',
             pairId: body.pairId,
             callId: body.callId,
             callerName,
