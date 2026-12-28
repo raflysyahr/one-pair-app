@@ -68,6 +68,7 @@ public class OnePairNativePlugin extends Plugin {
     static final String EXTRA_CALL_ACTION = "onepair_call_action";
     static final String EXTRA_ROUTE = "onepair_route";
     static final String EXTRA_PAIR_ID = "onepair_pair_id";
+    static final String EXTRA_CALL_ID = "onepair_call_id";
 
     private static OnePairNativePlugin instance;
     private static String pendingAction;
@@ -263,6 +264,10 @@ public class OnePairNativePlugin extends Plugin {
 
     /** Shared by the Capacitor bridge and the background Firebase service. */
     static boolean showIncomingCall(Context ctx, String name, boolean video, String pairId) {
+        return showIncomingCall(ctx, name, video, pairId, null);
+    }
+
+    static boolean showIncomingCall(Context ctx, String name, boolean video, String pairId, String callId) {
         if (ctx == null || pairId == null || pairId.isEmpty() || pairId.length() > 128) return false;
         createChannels(ctx);
         String safeName = name == null ? "Your pair" : name.replaceAll("[\\r\\n]", " ").trim();
@@ -272,7 +277,7 @@ public class OnePairNativePlugin extends Plugin {
         Intent decline = new Intent(ACTION_DECLINE).setPackage(ctx.getPackageName());
         decline.putExtra(EXTRA_PAIR_ID, pairId);
         PendingIntent declinePi = PendingIntent.getBroadcast(ctx, 2, decline, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        PendingIntent ringing = callActivityIntent(ctx, 3, "show", pairId);
+        PendingIntent ringing = callActivityIntent(ctx, 3, "show", pairId, callId);
 
         Person caller = new Person.Builder().setName(safeName).setImportant(true).build();
         NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, CH_CALLS)
@@ -289,7 +294,7 @@ public class OnePairNativePlugin extends Plugin {
             .setContentIntent(ringing)
             .setFullScreenIntent(ringing, true)
             .setStyle(NotificationCompat.CallStyle.forIncomingCall(
-                caller, declinePi, callActivityIntent(ctx, 4, "answer", pairId)
+                caller, declinePi, callActivityIntent(ctx, 4, "answer", pairId, callId)
             ).setIsVideo(video));
         try {
             Notification n = b.build();
@@ -312,11 +317,12 @@ public class OnePairNativePlugin extends Plugin {
         }
     }
 
-    private static PendingIntent callActivityIntent(Context ctx, int requestCode, String action, String pairId) {
+    private static PendingIntent callActivityIntent(Context ctx, int requestCode, String action, String pairId, String callId) {
         Intent intent = new Intent(ctx, MainActivity.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         intent.putExtra(EXTRA_CALL_ACTION, action);
         intent.putExtra(EXTRA_PAIR_ID, pairId);
+        if (callId != null && !callId.isEmpty()) intent.putExtra(EXTRA_CALL_ID, callId);
         return PendingIntent.getActivity(ctx, requestCode, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
