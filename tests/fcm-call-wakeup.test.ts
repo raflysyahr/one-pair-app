@@ -26,11 +26,21 @@ describe('FCM call wake-up request', () => {
     expect(JSON.parse(request.body)).toEqual({
       pairId: 'pair-1',
       callId: 'call_123',
+      type: 'call',
       pairSecret: 'cGFpci1zZWNyZXQ=',
       recipientDevice: 'receiver-device-1',
       callerName: 'Caller',
       video: true
     })
+  })
+
+  it('can send a cancellation for the same call ID', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ok: true})
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(sendFcmCallWakeup(space(), false, 'call_123', 'cancel')).resolves.toBe(true)
+    const [, request] = fetchMock.mock.calls[0]
+    expect(JSON.parse(request.body)).toMatchObject({callId: 'call_123', type: 'cancel'})
   })
 
   it('does not send when pair credentials are missing', async () => {
