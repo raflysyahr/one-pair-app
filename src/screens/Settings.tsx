@@ -391,7 +391,7 @@ const Connection = () => {
         <div className="card" style={{marginTop: 14}}>
           <h3>Reachability</h3>
           <p className="tiny muted">
-            With no server, your phone receives messages and calls only while OnePair is running. Keep it running in the background (a small silent notification) and you can manually allow unrestricted battery use in Android settings to reduce background delays. OnePair does not request a direct battery-optimization exemption. Swiping OnePair away from recent apps stops it until you open it again.
+            With no server, your phone relies on the foreground service and FCM wake-up notifications to stay reachable. Keep “Stay reachable in background” enabled and allow background activity in Android settings. Swiping OnePair away from recent apps should not intentionally stop the foreground service, but Android or OPPO battery controls may still restrict delivery.
           </p>
           <Row title="Stay reachable in background" sub={battery?.serviceRunning ? 'Running' : 'Off'}>
             <Switch checked={s.keepAlive} onChange={keepAlive => settings.set({keepAlive})} />
