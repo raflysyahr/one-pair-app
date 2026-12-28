@@ -20,24 +20,26 @@ public final class OnePairFirebaseMessagingService extends FirebaseMessagingServ
         Context ctx = getApplicationContext();
         Map<String, String> data = message == null ? null : message.getData();
         OnePairNativePlugin.recordFcmDiagnostic(ctx, "message", "received");
+        String callId = data == null ? null : data.get("callId");
+        OnePairNativePlugin.recordFcmCallDiagnostic(ctx, callId, "received");
 
         SharedPreferences prefs = ctx.getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE);
         Set<String> active = prefs.getStringSet("active_pair_ids", Collections.emptySet());
         String rejection = FcmMessageDecision.rejectionReason(data, active);
         if (rejection != null) {
             OnePairNativePlugin.recordFcmDiagnostic(ctx, "message", rejection);
+            OnePairNativePlugin.recordFcmCallDiagnostic(ctx, callId, rejection);
             return;
         }
 
         String pairId = data.get("pairId");
-        String callId = data.get("callId");
         String callerName = data.get("callerName");
         if (callerName == null || callerName.trim().isEmpty()) callerName = "Your pair";
         if (callerName.length() > 80) callerName = callerName.substring(0, 80);
 
         boolean video = "true".equals(data.get("video"));
         OnePairNativePlugin.recordFcmDiagnostic(ctx, "message", "accepted");
-        boolean posted = OnePairNativePlugin.showIncomingCall(ctx, callerName, video, pairId);
+        boolean posted = OnePairNativePlugin.showIncomingCall(ctx, callerName, video, pairId, callId);
         OnePairNativePlugin.recordFcmCallDiagnostic(ctx, callId, posted ? "notification_posted" : "notification_failed");
     }
 }
