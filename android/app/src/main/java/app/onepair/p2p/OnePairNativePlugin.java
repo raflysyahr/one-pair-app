@@ -571,6 +571,16 @@ public class OnePairNativePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void setKeepAliveEnabled(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", true));
+        getContext().getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("keep_alive_enabled", enabled)
+            .apply();
+        call.resolve();
+    }
+
+    @PluginMethod
     public void startKeepAlive(PluginCall call) {
         boolean callAudio = Boolean.TRUE.equals(call.getBoolean("callAudio", false));
         boolean callVideo = Boolean.TRUE.equals(call.getBoolean("callVideo", false));
