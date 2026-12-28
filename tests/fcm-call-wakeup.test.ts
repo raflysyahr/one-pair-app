@@ -26,7 +26,6 @@ describe('FCM call wake-up request', () => {
     expect(JSON.parse(request.body)).toEqual({
       pairId: 'pair-1',
       callId: 'call_123',
-      type: 'call',
       pairSecret: 'cGFpci1zZWNyZXQ=',
       recipientDevice: 'receiver-device-1',
       callerName: 'Caller',
