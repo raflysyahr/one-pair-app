@@ -22,6 +22,11 @@ public final class OnePairFirebaseMessagingService extends FirebaseMessagingServ
         OnePairNativePlugin.recordFcmDiagnostic(ctx, "message", "received");
         String callId = data == null ? null : data.get("callId");
         OnePairNativePlugin.recordFcmCallDiagnostic(ctx, callId, "received");
+        if (OnePairNativePlugin.isCallHandled(ctx, callId)) {
+            OnePairNativePlugin.recordFcmDiagnostic(ctx, "message", "ignored_handled_call");
+            OnePairNativePlugin.recordFcmCallDiagnostic(ctx, callId, "ignored_handled_call");
+            return;
+        }
 
         SharedPreferences prefs = ctx.getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE);
         Set<String> active = prefs.getStringSet("active_pair_ids", Collections.emptySet());
