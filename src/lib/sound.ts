@@ -4,7 +4,7 @@ import {settings} from './settings'
 let ctx: AudioContext | null = null
 const ac = () => (ctx ??= new AudioContext())
 
-const tone = (freq: number, start: number, dur: number, gain = 0.12, type: OscillatorType = 'sine') => {
+const tone = (freq: number, start: number, dur: number, gain = 0.12, type: OscillatorType = 'sine', tracked?: Set<OscillatorNode>) => {
   const c = ac()
   const o = c.createOscillator()
   const g = c.createGain()
@@ -14,6 +14,10 @@ const tone = (freq: number, start: number, dur: number, gain = 0.12, type: Oscil
   g.gain.linearRampToValueAtTime(gain, c.currentTime + start + 0.02)
   g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + start + dur)
   o.connect(g).connect(c.destination)
+  if (tracked) {
+    tracked.add(o)
+    o.addEventListener('ended', () => tracked.delete(o), {once: true})
+  }
   o.start(c.currentTime + start)
   o.stop(c.currentTime + start + dur + 0.05)
 }
@@ -40,16 +44,17 @@ export const playHeart = () => {
 }
 
 let ringTimer: ReturnType<typeof setInterval> | null = null
+const ringOscillators = new Set<OscillatorNode>()
 
 export const startRing = (outgoing: boolean) => {
   stopRing()
   const once = () => {
     try {
       if (outgoing) {
-        tone(440, 0, 0.9, 0.05)
-        tone(480, 0, 0.9, 0.05)
+        tone(440, 0, 0.9, 0.05, 'sine', ringOscillators)
+        tone(480, 0, 0.9, 0.05, 'sine', ringOscillators)
       } else {
-        ;[0, 0.18, 0.36].forEach((t, i) => tone([659, 784, 988][i], t, 0.25, 0.1, 'triangle'))
+        ;[0, 0.18, 0.36].forEach((t, i) => tone([659, 784, 988][i], t, 0.25, 0.1, 'triangle', ringOscillators))
         ;[0.9, 1.08, 1.26].forEach((t, i) => tone([659, 784, 988][i], t, 0.25, 0.1, 'triangle'))
       }
     } catch {
@@ -63,4 +68,13 @@ export const startRing = (outgoing: boolean) => {
 export const stopRing = () => {
   if (ringTimer) clearInterval(ringTimer)
   ringTimer = null
+  // Stop tones already scheduled by WebAudio, not only future interval ticks.
+  for (const oscillator of ringOscillators) {
+    try {
+      oscillator.stop()
+    } catch {
+      /* oscillator already stopped */
+    }
+  }
+  ringOscillators.clear()
 }
