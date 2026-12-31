@@ -3,6 +3,7 @@ import {identity} from './identity'
 import {CallSignalGuard} from './call-signal-guard'
 import {recordCallDiagnostic} from './call-lifecycle-diagnostics'
 import {needsCallMediaForegroundService} from './call-service-lifecycle'
+import {shouldSuppressIncomingCallAlert} from './call-accept-state'
 import {nativeBridge} from './native'
 import {notifyNow, pingPartner} from './notify'
 import {sendFcmCallWakeup} from './fcm-call-wakeup'
@@ -58,12 +59,20 @@ export class CallController {
   private pendingStartTimeout?: ReturnType<typeof setTimeout>
   private pendingNtfyFallbackTimeout?: ReturnType<typeof setTimeout>
   private outgoingMediaStartingId: string | null = null
+  // Prevent Android pause/resume callbacks from restarting alerts while Accept is acquiring media.
+  private acceptingCallId: string | null = null
 
   constructor(space: Space) {
     this.space = space
     // Ringing in the background uses the native call notification; once the app is in front, ring in-app instead.
     this.removeVisibilityListener = onAppVisibility(hidden => {
       if (this.state.phase === 'incoming') {
+        if (shouldSuppressIncomingCallAlert(this.state.phase, this.state.id, this.acceptingCallId)) {
+          stopRing()
+          vibrate(0)
+          void nativeBridge?.cancelCall().catch(() => {})
+          return
+        }
         if (hidden) {
           stopRing()
           this.showCallNotification()
@@ -216,25 +225,40 @@ export class CallController {
 
   async accept() {
     if (this.state.phase !== 'incoming') return
+    const callId = this.state.id
+    if (!callId || this.acceptingCallId === callId) return
+    // Set this synchronously before getUserMedia can trigger Android pause/resume callbacks.
+    this.acceptingCallId = callId
     // The ring timeout must not keep running once answered – it would hang up the live call.
     clearTimeout(this.ringTimeout)
     stopRing()
-    const callId = this.state.id
+    vibrate(0)
     void nativeBridge?.markCallHandled({callId}).catch(() => {})
-    nativeBridge?.cancelCall()
+    void nativeBridge?.cancelCall().catch(() => {})
     const generation = ++this.mediaGeneration
     try {
       const local = await withSystemUi(() => this.getMedia(this.state.video))
       if (generation !== this.mediaGeneration || this.state.phase !== 'incoming' || this.state.id !== callId) {
+        if (this.acceptingCallId === callId) this.acceptingCallId = null
         local.getTracks().forEach(t => t.stop())
         return
       }
+      if (this.acceptingCallId === callId) this.acceptingCallId = null
+      stopRing()
+      vibrate(0)
+      void nativeBridge?.cancelCall().catch(() => {})
       this.set({local, phase: 'active', startedAt: Date.now()})
       this.setServiceForCall(true)
       this.space.sendCallSignal({t: 'accept', id: this.state.id})
       if (this.pendingRemote) this.set({remote: this.pendingRemote})
       await this.publishLocalStream(local, callId, generation)
     } catch (e) {
+      if (this.acceptingCallId === callId) {
+        this.acceptingCallId = null
+        stopRing()
+        vibrate(0)
+        void nativeBridge?.cancelCall().catch(() => {})
+      }
       if (generation !== this.mediaGeneration || this.state.phase !== 'incoming' || this.state.id !== callId) return
       this.space.sendCallSignal({t: 'decline', id: callId})
       this.set({...IDLE, error: (e as Error).message})
@@ -442,6 +466,7 @@ export class CallController {
     if (this.pendingStart) return
     // Also invalidate permission prompts that are still pending before a call UI exists.
     this.outgoingMediaStartingId = null
+    this.acceptingCallId = null
     this.mediaGeneration++
     this.flipGeneration++
     if (this.state.phase !== 'idle') this.finish()
