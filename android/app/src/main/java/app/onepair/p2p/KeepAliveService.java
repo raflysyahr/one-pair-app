@@ -130,10 +130,12 @@ public class KeepAliveService extends Service {
     public void onCreate() {
         super.onCreate();
         instance = this;
+        OnePairNativePlugin.recordFcmDiagnostic(this, "service", "service_created");
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        OnePairNativePlugin.recordFcmDiagnostic(this, "service", "service_start_requested");
         ensureChannel(this);
         boolean requestedAudio = intent != null && intent.getBooleanExtra(EXTRA_CALL_AUDIO, false);
         boolean requestedVideo = intent != null && intent.getBooleanExtra(EXTRA_CALL_VIDEO, false);
@@ -162,17 +164,21 @@ public class KeepAliveService extends Service {
                 || ((!audio || (type & ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) != 0)
                 && (!video || (type & ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA) != 0));
             lastStartError = null;
+            OnePairNativePlugin.recordFcmDiagnostic(this, "service", "service_foreground_started");
         } catch (Exception e) {
             // Keep basic reachability where possible, but do not report call media types as active.
             callMediaTypesReady = false;
             lastStartError = describeError(e);
+            OnePairNativePlugin.recordFcmDiagnostic(this, "service", "service_foreground_start_failed");
             try {
                 activeForegroundType = Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING : 0;
                 ServiceCompat.startForeground(this, ID, n, activeForegroundType);
                 running = true;
+                OnePairNativePlugin.recordFcmDiagnostic(this, "service", "service_fallback_foreground_started");
             } catch (Exception fallbackError) {
                 lastStartError = lastStartError + "; fallback failed: " + describeError(fallbackError);
                 running = false;
+                OnePairNativePlugin.recordFcmDiagnostic(this, "service", "service_fallback_start_failed");
                 stopSelf();
             }
         }
@@ -201,28 +207,32 @@ public class KeepAliveService extends Service {
         return error.getClass().getSimpleName() + (message == null || message.isEmpty() ? "" : ": " + message);
     }
 
-    /** Swiped away from recents: the web layer is gone, so tell the user they're no longer reachable. */
+    /**
+     * The Activity task was swiped from Recents. Keep this foreground service running:
+     * FCM can still post a standalone incoming-call notification, and keeping the
+     * service alive lets it promote that notification to the foreground CallStyle.
+     * Android/OEM policy may still stop the process, so FCM remains the independent
+     * wake-up path and this callback must never claim that delivery is guaranteed.
+     */
     @Override
     public void onTaskRemoved(Intent rootIntent) {
-        try {
-            Notification n = new NotificationCompat.Builder(this, OnePairNativePlugin.CH_MESSAGES)
-                .setSmallIcon(R.drawable.ic_stat_heart)
-                .setColor(0xFFE8577E)
-                .setContentTitle("OnePair was closed")
-                .setContentText("Tap to stay reachable for messages and calls")
-                .setAutoCancel(true)
-                .setContentIntent(openApp())
-                .build();
-            NotificationManagerCompat.from(this).notify(CLOSED_ID, n);
-        } catch (SecurityException ignored) {
-            // notifications not permitted
+        boolean keepAliveEnabled = getSharedPreferences("onepair_fcm", MODE_PRIVATE)
+            .getBoolean("keep_alive_enabled", true);
+        if (!keepAliveEnabled) {
+            OnePairNativePlugin.recordFcmDiagnostic(this, "service", "service_task_removed_keepalive_disabled");
+            stopSelf();
+            super.onTaskRemoved(rootIntent);
+            return;
         }
-        stopSelf();
+
+        // The user opted in: preserve the current service and call-media foreground type.
+        OnePairNativePlugin.recordFcmDiagnostic(this, "service", "service_task_removed_keepalive_enabled");
         super.onTaskRemoved(rootIntent);
     }
 
     @Override
     public void onDestroy() {
+        OnePairNativePlugin.recordFcmDiagnostic(this, "service", "service_destroyed");
         if (instance == this) instance = null;
         running = false;
         callMediaTypesReady = false;

@@ -1,6 +1,7 @@
 export type CallNotificationAction = 'answer' | 'decline'
 
-const ACTION_TTL_MS = 20_000
+// Keep notification actions alive slightly longer than the caller's 45-second reconnect window.
+const ACTION_TTL_MS = 50_000
 
 /**
  * A notification action can arrive before P2P reconnect delivers the incoming

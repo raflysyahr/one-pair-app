@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.media.AudioAttributes;
 import android.media.RingtoneManager;
 import android.net.Uri;
@@ -43,9 +44,13 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.firebase.messaging.FirebaseMessaging;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Native glue for things the web layer can't do well on Android:
@@ -63,10 +68,13 @@ public class OnePairNativePlugin extends Plugin {
     static final String EXTRA_CALL_ACTION = "onepair_call_action";
     static final String EXTRA_ROUTE = "onepair_route";
     static final String EXTRA_PAIR_ID = "onepair_pair_id";
+    static final String EXTRA_CALL_ID = "onepair_call_id";
 
     private static OnePairNativePlugin instance;
     private static String pendingAction;
     private static String pendingActionPairId;
+    private static final Object HANDLED_CALL_LOCK = new Object();
+    private static final long HANDLED_CALL_TTL_MS = 5 * 60 * 1000L;
     private static String pendingRoute;
     private BroadcastReceiver declineReceiver;
 
@@ -77,6 +85,8 @@ public class OnePairNativePlugin extends Plugin {
         declineReceiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context c, Intent i) {
+                String callId = i.getStringExtra(EXTRA_CALL_ID);
+                markCallHandled(c, callId);
                 stopRinging(c);
                 emitCallAction("decline", i.getStringExtra(EXTRA_PAIR_ID));
             }
@@ -139,9 +149,14 @@ public class OnePairNativePlugin extends Plugin {
         }
         String action = intent.getStringExtra(EXTRA_CALL_ACTION);
         String pairId = intent.getStringExtra(EXTRA_PAIR_ID);
+        String callId = intent.getStringExtra(EXTRA_CALL_ID);
         if (action == null) return;
+        // Keep the web layer contract stable while allowing native diagnostics to distinguish FSI launches.
+        if ("fullscreen".equals(action)) action = "show";
         intent.removeExtra(EXTRA_CALL_ACTION);
         intent.removeExtra(EXTRA_PAIR_ID);
+        intent.removeExtra(EXTRA_CALL_ID);
+        if ("answer".equals(action) || "decline".equals(action)) markCallHandled(activity, callId);
         if (Build.VERSION.SDK_INT >= 27) {
             // Let the incoming-call screen appear over the lock screen and wake the display.
             activity.setShowWhenLocked(true);
@@ -221,55 +236,200 @@ public class OnePairNativePlugin extends Plugin {
         }
     }
 
-    @PluginMethod
-    public void showCall(PluginCall call) {
-        Context ctx = getContext();
-        String name = call.getString("name", "Your pair");
-        boolean video = Boolean.TRUE.equals(call.getBoolean("video", false));
-        String pairId = call.getString("pairId", "");
-        if (pairId.isEmpty()) {
-            call.reject("Missing pair ID for incoming call");
-            return;
+    /** Active pair IDs are mirrored into private native storage so FCM can reject stale pair notifications before WebView startup. */
+    static boolean isActivePair(Context ctx, String pairId) {
+        if (ctx == null || pairId == null || pairId.isEmpty()) return false;
+        SharedPreferences prefs = ctx.getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE);
+        Set<String> active = prefs.getStringSet("active_pair_ids", Collections.emptySet());
+        return active != null && active.contains(pairId);
+    }
+
+    /** Persist privacy-safe FCM diagnostics; never store message payloads, pair secrets or device IDs. */
+    static void recordFcmDiagnostic(Context ctx, String stream, String event) {
+        if (ctx == null) return;
+        String safeStream = stream == null ? "unknown" : stream.replaceAll("[^a-zA-Z0-9_]", "");
+        if (safeStream.length() > 24) safeStream = safeStream.substring(0, 24);
+        String safeEvent = event == null ? "unknown" : event.replaceAll("[^a-zA-Z0-9_:-]", "_");
+        if (safeEvent.length() > 96) safeEvent = safeEvent.substring(0, 96);
+        ctx.getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE).edit()
+            .putString("diag_" + safeStream + "_event", safeEvent)
+            .putLong("diag_" + safeStream + "_at", System.currentTimeMillis())
+            .apply();
+    }
+
+    /** Store the last call-correlated FCM event without retaining the push payload or secrets. */
+    static void recordFcmCallDiagnostic(Context ctx, String callId, String event) {
+        if (ctx == null) return;
+        String safeId = callId == null ? "" : callId.replaceAll("[^A-Za-z0-9_-]", "");
+        if (safeId.length() > 128) safeId = safeId.substring(0, 128);
+        String safeEvent = event == null ? "unknown" : event.replaceAll("[^a-zA-Z0-9_:-]", "_");
+        if (safeEvent.length() > 96) safeEvent = safeEvent.substring(0, 96);
+        ctx.getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE).edit()
+            .putString("diag_call_id", safeId)
+            .putString("diag_call_event", safeEvent)
+            .putLong("diag_call_at", System.currentTimeMillis())
+            .apply();
+    }
+
+    static boolean isCallHandled(Context ctx, String callId) {
+        if (ctx == null || callId == null || callId.isEmpty()) return false;
+        synchronized (HANDLED_CALL_LOCK) {
+            SharedPreferences prefs = ctx.getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE);
+            long now = System.currentTimeMillis();
+            Set<String> stored = prefs.getStringSet("handled_call_ids", Collections.emptySet());
+            Set<String> fresh = new HashSet<>();
+            boolean handled = false;
+            for (String entry : stored) {
+                int separator = entry.lastIndexOf(':');
+                if (separator <= 0) continue;
+                String id = entry.substring(0, separator);
+                long at;
+                try { at = Long.parseLong(entry.substring(separator + 1)); }
+                catch (NumberFormatException ignored) { continue; }
+                if (now - at > HANDLED_CALL_TTL_MS || at > now + 60_000L) continue;
+                fresh.add(entry);
+                if (callId.equals(id)) handled = true;
+            }
+            prefs.edit().putStringSet("handled_call_ids", fresh).apply();
+            return handled;
         }
+    }
+
+    static void markCallHandled(Context ctx, String callId) {
+        if (ctx == null || callId == null || !callId.matches("[A-Za-z0-9_-]{1,128}")) return;
+        boolean cancelNotification = false;
+        synchronized (HANDLED_CALL_LOCK) {
+            SharedPreferences prefs = ctx.getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE);
+            long now = System.currentTimeMillis();
+            Set<String> stored = prefs.getStringSet("handled_call_ids", Collections.emptySet());
+            Set<String> fresh = new HashSet<>();
+            for (String entry : stored) {
+                int separator = entry.lastIndexOf(':');
+                if (separator <= 0) continue;
+                try {
+                    long at = Long.parseLong(entry.substring(separator + 1));
+                    if (now - at <= HANDLED_CALL_TTL_MS && at <= now + 60_000L) fresh.add(entry);
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            fresh.add(callId + ":" + now);
+            prefs.edit().putStringSet("handled_call_ids", fresh).apply();
+            cancelNotification = callId.equals(prefs.getString("active_call_notification_id", ""));
+            if (cancelNotification) prefs.edit().remove("active_call_notification_id").apply();
+        }
+        if (cancelNotification) NotificationManagerCompat.from(ctx).cancel(CALL_ID);
+    }
+
+    @PluginMethod
+    public void markCallHandled(PluginCall call) {
+        markCallHandled(getContext(), call.getString("callId", ""));
+        call.resolve();
+    }
+
+    /** Shared by the Capacitor bridge and the background Firebase service. */
+    static boolean showIncomingCall(Context ctx, String name, boolean video, String pairId) {
+        return showIncomingCall(ctx, name, video, pairId, null);
+    }
+
+    static boolean showIncomingCall(Context ctx, String name, boolean video, String pairId, String callId) {
+        return showIncomingCall(ctx, name, video, pairId, callId, false);
+    }
+
+    static boolean showIncomingCall(Context ctx, String name, boolean video, String pairId, String callId, boolean allowHandled) {
+        if (ctx == null || pairId == null || pairId.isEmpty() || pairId.length() > 128) return false;
+        createChannels(ctx);
+        String safeName = name == null ? "Your pair" : name.replaceAll("[\\r\\n]", " ").trim();
+        if (safeName.isEmpty()) safeName = "Your pair";
+        if (safeName.length() > 80) safeName = safeName.substring(0, 80);
 
         Intent decline = new Intent(ACTION_DECLINE).setPackage(ctx.getPackageName());
         decline.putExtra(EXTRA_PAIR_ID, pairId);
+        if (callId != null && !callId.isEmpty()) decline.putExtra(EXTRA_CALL_ID, callId);
         PendingIntent declinePi = PendingIntent.getBroadcast(ctx, 2, decline, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        PendingIntent ringing = activityIntent(3, "show", null, pairId);
+        PendingIntent ringing = callActivityIntent(ctx, 3, "show", pairId, callId);
+        PendingIntent fullScreen = callActivityIntent(ctx, 5, "fullscreen", pairId, callId);
 
-        Person caller = new Person.Builder().setName(name).setImportant(true).build();
+        Person caller = new Person.Builder().setName(safeName).setImportant(true).build();
         NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, CH_CALLS)
             .setSmallIcon(R.drawable.ic_stat_heart)
             .setColor(0xFFE8577E)
-            .setContentTitle(name)
+            .setContentTitle(safeName)
             .setContentText(video ? "Incoming video call" : "Incoming voice call")
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
+            .setTimeoutAfter(50_000)
             .setAutoCancel(false)
             .setContentIntent(ringing)
-            // Android 14+: shown full-screen only if the user allowed it; otherwise a persistent heads-up.
-            .setFullScreenIntent(ringing, true)
-            .setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, declinePi, activityIntent(4, "answer", null, pairId)).setIsVideo(video));
+            .setFullScreenIntent(fullScreen, true)
+            .setStyle(NotificationCompat.CallStyle.forIncomingCall(
+                caller, declinePi, callActivityIntent(ctx, 4, "answer", pairId, callId)
+            ).setIsVideo(video));
         try {
             Notification n = b.build();
-            n.flags |= Notification.FLAG_INSISTENT; // keep ringing until answered/declined
-            // CallStyle needs to be attached to a foreground service to stay on screen – use the keep-alive one.
-            if (!KeepAliveService.showRinging(ctx, n)) {
-                Notification standalone = b.setTimeoutAfter(50_000).build();
-                standalone.flags |= Notification.FLAG_INSISTENT;
-                NotificationManagerCompat.from(ctx).notify(CALL_ID, standalone);
+            n.flags |= Notification.FLAG_INSISTENT;
+            synchronized (HANDLED_CALL_LOCK) {
+                // Serialize the final handled check with markCallHandled(): a late FCM
+                // must not race a P2P ring/answer and resurrect a dismissed notification.
+                if (!allowHandled && callId != null && isCallHandled(ctx, callId)) {
+                    recordFcmDiagnostic(ctx, "notification", "suppressed_handled_call");
+                    return false;
+                }
+                if (callId != null && !callId.isEmpty()) {
+                    ctx.getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE).edit()
+                        .putString("active_call_notification_id", callId)
+                        .apply();
+                }
+                // Keep the call notification independent from the foreground-service notification.
+                NotificationManagerCompat.from(ctx).notify(CALL_ID, n);
             }
+            recordFcmDiagnostic(ctx, "notification", "posted_standalone");
+            return true;
+        } catch (SecurityException error) {
+            recordFcmDiagnostic(ctx, "notification", "failed_security_exception");
+            return false;
+        } catch (RuntimeException error) {
+            recordFcmDiagnostic(ctx, "notification", "failed_" + error.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    private static PendingIntent callActivityIntent(Context ctx, int requestCode, String action, String pairId, String callId) {
+        Intent intent = new Intent(ctx, MainActivity.class);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        intent.putExtra(EXTRA_CALL_ACTION, action);
+        intent.putExtra(EXTRA_PAIR_ID, pairId);
+        if (callId != null && !callId.isEmpty()) intent.putExtra(EXTRA_CALL_ID, callId);
+        return PendingIntent.getActivity(ctx, requestCode, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    @PluginMethod
+    public void showCall(PluginCall call) {
+        String pairId = call.getString("pairId", "");
+        if (pairId.isEmpty()) {
+            call.reject("Missing pair ID for incoming call");
+            return;
+        }
+        try {
+            showIncomingCall(
+                getContext(),
+                call.getString("name", "Your pair"),
+                Boolean.TRUE.equals(call.getBoolean("video", false)),
+                pairId,
+                call.getString("callId", ""),
+                false
+            );
             call.resolve();
-        } catch (SecurityException e) {
-            call.reject("Notification permission not granted");
+        } catch (RuntimeException error) {
+            call.reject("Could not show incoming call notification", error);
         }
     }
 
     static void stopRinging(Context ctx) {
+        // Cancel only the independent call notification; leave KeepAliveService's
+        // foreground notification and its active call-media type untouched.
         NotificationManagerCompat.from(ctx).cancel(CALL_ID);
-        KeepAliveService.stopRinging(ctx);
     }
 
     /** Chat is on screen: remove message notifications (keeps the service and call notifications). */
@@ -282,6 +442,114 @@ public class OnePairNativePlugin extends Plugin {
             }
         }
         call.resolve();
+    }
+
+    /** Persist the current pair allowlist synchronously before topic subscription changes. */
+    @PluginMethod
+    public void setActivePairIds(PluginCall call) {
+        String encoded = call.getString("pairIdsJson");
+        if (encoded == null || encoded.length() > 16384) {
+            call.reject("Invalid active pair list");
+            return;
+        }
+        try {
+            org.json.JSONArray values = new org.json.JSONArray(encoded);
+            Set<String> active = new HashSet<>();
+            for (int i = 0; i < values.length(); i++) {
+                Object value = values.opt(i);
+                if (!(value instanceof String)) {
+                    call.reject("Invalid active pair ID");
+                    return;
+                }
+                String id = (String) value;
+                boolean invalid = id.isEmpty() || id.length() > 128;
+                for (int j = 0; !invalid && j < id.length(); j++) {
+                    char ch = id.charAt(j);
+                    invalid = ch < 0x20 || ch == 0x7f;
+                }
+                if (invalid) {
+                    call.reject("Invalid active pair ID");
+                    return;
+                }
+                active.add(id);
+            }
+            SharedPreferences prefs = getContext().getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE);
+            if (!prefs.edit().putStringSet("active_pair_ids", active).commit()) {
+                call.reject("Could not save active pair list");
+                return;
+            }
+            recordFcmDiagnostic(getContext(), "topic", "active_pair_allowlist_saved_" + active.size());
+            call.resolve();
+        } catch (org.json.JSONException error) {
+            call.reject("Invalid active pair list", error);
+        }
+    }
+
+    @PluginMethod
+    public void subscribeToTopic(PluginCall call) {
+        String topic = call.getString("topic", "");
+        if (!topic.matches("onepair_[0-9a-f]{64}")) {
+            call.reject("Invalid OnePair FCM topic");
+            return;
+        }
+        try {
+            FirebaseMessaging.getInstance().subscribeToTopic(topic).addOnCompleteListener(task -> {
+                if (task.isSuccessful()) {
+                    recordFcmDiagnostic(getContext(), "topic", "subscribed");
+                    call.resolve();
+                } else {
+                    recordFcmDiagnostic(getContext(), "topic", "subscribe_failed");
+                    call.reject("Could not subscribe to OnePair call notifications");
+                }
+            });
+        } catch (RuntimeException error) {
+            call.reject("Firebase Messaging is not configured", error);
+        }
+    }
+
+    @PluginMethod
+    public void unsubscribeFromTopic(PluginCall call) {
+        String topic = call.getString("topic", "");
+        if (!topic.matches("onepair_[0-9a-f]{64}")) {
+            call.reject("Invalid OnePair FCM topic");
+            return;
+        }
+        try {
+            FirebaseMessaging.getInstance().unsubscribeFromTopic(topic).addOnCompleteListener(task -> {
+                if (task.isSuccessful()) call.resolve();
+                else call.reject("Could not unsubscribe from OnePair call notifications");
+            });
+        } catch (RuntimeException error) {
+            call.reject("Firebase Messaging is not configured", error);
+        }
+    }
+
+    /** Returns local FCM delivery diagnostics without exposing push payloads or pairing secrets. */
+    @PluginMethod
+    public void fcmDiagnostics(PluginCall call) {
+        Context ctx = getContext();
+        SharedPreferences prefs = ctx.getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE);
+        Set<String> active = prefs.getStringSet("active_pair_ids", Collections.emptySet());
+        NotificationManager manager = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        NotificationChannel channel = Build.VERSION.SDK_INT >= 26 && manager != null
+            ? manager.getNotificationChannel(CH_CALLS) : null;
+        JSObject result = new JSObject();
+        result.put("messageEvent", prefs.getString("diag_message_event", ""));
+        result.put("messageAt", prefs.getLong("diag_message_at", 0L));
+        result.put("topicEvent", prefs.getString("diag_topic_event", ""));
+        result.put("topicAt", prefs.getLong("diag_topic_at", 0L));
+        result.put("notificationEvent", prefs.getString("diag_notification_event", ""));
+        result.put("notificationAt", prefs.getLong("diag_notification_at", 0L));
+        result.put("callId", prefs.getString("diag_call_id", ""));
+        result.put("callEvent", prefs.getString("diag_call_event", ""));
+        result.put("callAt", prefs.getLong("diag_call_at", 0L));
+        result.put("serviceEvent", prefs.getString("diag_service_event", ""));
+        result.put("serviceAt", prefs.getLong("diag_service_at", 0L));
+        result.put("activePairCount", active == null ? 0 : active.size());
+        result.put("notificationsEnabled", NotificationManagerCompat.from(ctx).areNotificationsEnabled());
+        result.put("callChannelImportance", channel == null ? -1 : channel.getImportance());
+        result.put("keepAliveRunning", KeepAliveService.running);
+        call.resolve(result);
     }
 
     @PluginMethod
@@ -378,6 +646,20 @@ public class OnePairNativePlugin extends Plugin {
                 call.reject("Could not update Android picture-in-picture state", error);
             }
         });
+    }
+
+    @PluginMethod
+    public void setKeepAliveEnabled(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", true));
+        boolean saved = getContext().getSharedPreferences("onepair_fcm", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("keep_alive_enabled", enabled)
+            .commit();
+        if (!saved) {
+            call.reject("Could not persist the background reachability setting");
+            return;
+        }
+        call.resolve();
     }
 
     @PluginMethod

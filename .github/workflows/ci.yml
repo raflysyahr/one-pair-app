@@ -106,6 +106,10 @@ jobs:
         run: npx vitest run tests/location-fallback.test.ts --reporter=verbose
       - name: Live location startup regression tests
         run: npx vitest run tests/live-location-start.test.ts --reporter=verbose
+      - name: FCM pair-topic derivation and call wake-up request tests
+        run: npx vitest run tests/fcm-topics.test.ts tests/fcm-call-wakeup.test.ts tests/call-reconnect-wait.test.ts --reporter=verbose
+      - name: Validate Cloudflare Worker JavaScript syntax
+        run: node --check cloudflare/worker/src/index.js
       - name: Full regression test suite
         run: npx vitest run --reporter=dot
       - name: TypeScript typecheck
@@ -140,6 +144,9 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - name: Sync Capacitor Android project
         run: npx cap sync android
+      - name: Run Android FCM validation unit tests
+        working-directory: android
+        run: chmod +x gradlew && ./gradlew -I repositories.init.gradle testDebugUnitTest --no-daemon
       - name: Assemble debug APK
         working-directory: android
         run: chmod +x gradlew && ./gradlew -I repositories.init.gradle assembleDebug --no-daemon

@@ -24,7 +24,19 @@ public class MainActivity extends BridgeActivity {
     private boolean isIncomingCallIntent(Intent intent) {
         if (intent == null) return false;
         String action = intent.getStringExtra(OnePairNativePlugin.EXTRA_CALL_ACTION);
-        return "show".equals(action) || "answer".equals(action);
+        return "show".equals(action) || "fullscreen".equals(action) || "answer".equals(action);
+    }
+
+    /** Record that the call notification's Activity PendingIntent actually opened this Activity. */
+    private void recordIncomingCallActivity(Intent intent) {
+        if (!isIncomingCallIntent(intent)) return;
+        String callId = intent.getStringExtra(OnePairNativePlugin.EXTRA_CALL_ID);
+        if (callId == null || callId.isEmpty()) return;
+        String action = intent.getStringExtra(OnePairNativePlugin.EXTRA_CALL_ACTION);
+        String event = "fullscreen".equals(action)
+            ? "full_screen_intent_opened"
+            : "notification_activity_opened_" + ("answer".equals(action) ? "answer" : "show");
+        OnePairNativePlugin.recordFcmCallDiagnostic(this, callId, event);
     }
 
     /**
@@ -50,6 +62,7 @@ public class MainActivity extends BridgeActivity {
         prepareIncomingCallWindow(getIntent());
         registerPlugin(OnePairNativePlugin.class);
         super.onCreate(savedInstanceState);
+        recordIncomingCallActivity(getIntent());
         OnePairNativePlugin.handleIntent(this, getIntent());
     }
 
@@ -57,6 +70,7 @@ public class MainActivity extends BridgeActivity {
     protected void onNewIntent(Intent intent) {
         prepareIncomingCallWindow(intent);
         super.onNewIntent(intent);
+        recordIncomingCallActivity(intent);
         OnePairNativePlugin.handleIntent(this, intent);
     }
 

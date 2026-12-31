@@ -7,6 +7,7 @@ import {identity} from './lib/identity'
 import {goTab, nav, type Sub, type Tab} from './lib/nav'
 import {isNative, isSystemUiActive, onAppVisibility} from './lib/platform'
 import {lockState} from './lib/security'
+import {nativeBridge} from './lib/native'
 import {settings} from './lib/settings'
 import {allSpaces, useActiveSpace, useSpaceIds, useSpaceVersion} from './lib/spaces'
 import {cx, todayKey} from './lib/util'
@@ -217,6 +218,11 @@ export default function App() {
   const hasPairs = identity.use(i => i.pairs.length > 0)
   const locked = lockState.use(l => l.locked)
   const [hidden, setHidden] = useState(false)
+
+  useEffect(() => {
+    if (!nativeBridge) return
+    void nativeBridge.setKeepAliveEnabled({enabled: s.keepAlive}).catch(() => {})
+  }, [s.keepAlive])
 
   useEffect(() => {
     const el = document.documentElement

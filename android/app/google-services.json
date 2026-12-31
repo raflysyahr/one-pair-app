@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "979227068529",
+    "project_id": "one-pair-app",
+    "storage_bucket": "one-pair-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:979227068529:android:b5aa4b9dc111aa4b81b3d0",
+        "android_client_info": {
+          "package_name": "app.onepair.p2p"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAYUdHTFKioT9yynvO_rOBYCPmI_SqbsQA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

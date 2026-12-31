@@ -172,7 +172,7 @@ export default function CallOverlay({space}: {space: Space}) {
     s.phase === 'incoming'
       ? `Incoming ${s.video ? 'video' : 'voice'} call`
       : s.phase === 'outgoing'
-        ? 'Ringing…'
+        ? (s.local ? 'Ringing…' : 'Connecting…')
         : s.remote
           ? fmtDuration((Date.now() - s.startedAt) / 1000)
           : 'Connecting…'

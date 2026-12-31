@@ -8,6 +8,8 @@ import {initChannels, notifyNow, pingPartner, toast} from './lib/notify'
 import {hapticPattern, isAppHidden, isNative, onAppVisibility} from './lib/platform'
 import {needsCallMediaForegroundService} from './lib/call-service-lifecycle'
 import {PendingCallNotificationAction, type CallNotificationAction} from './lib/call-notification-action'
+import {recordCallDiagnostic} from './lib/call-lifecycle-diagnostics'
+import {initFcmTopics} from './lib/fcm-topics'
 import {initAutoLock} from './lib/security'
 import {settings} from './lib/settings'
 import {allSpaces, onSpaceCreated, reconnectAll, syncSpaces} from './lib/spaces'
@@ -102,6 +104,7 @@ export const bootstrap = () => {
   })
 
   syncSpaces()
+  initFcmTopics()
 
   // Presence: battery + visibility, shared live with the partner.
   const sharePresence = async () => {
@@ -161,10 +164,12 @@ export const bootstrap = () => {
     bridge.addListener('callAction', ({action, pairId}) => {
       if (typeof pairId !== 'string' || !pairId) return
       if (action === 'show') {
+        recordCallDiagnostic(`pair:${pairId}`, 'receiver_activity_opened_from_fcm')
         settings.set({activePairId: pairId})
         return
       }
       if (action !== 'answer' && action !== 'decline') return
+      recordCallDiagnostic(`pair:${pairId}`, `receiver_notification_${action}_tapped`)
       const ringing = allSpaces().find(s => s.pair.id === pairId && s.call.state.phase === 'incoming')
       if (ringing) applyCallNotificationAction(ringing, action)
       else pendingCallAction.queue(pairId, action)
