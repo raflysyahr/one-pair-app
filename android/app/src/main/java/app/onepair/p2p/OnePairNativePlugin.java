@@ -418,7 +418,7 @@ public class OnePairNativePlugin extends Plugin {
                 Boolean.TRUE.equals(call.getBoolean("video", false)),
                 pairId,
                 call.getString("callId", ""),
-                true
+                false
             );
             call.resolve();
         } catch (RuntimeException error) {
