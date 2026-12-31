@@ -395,7 +395,6 @@ export class CallController {
     switch (t) {
       case 'ring':
         recordCallDiagnostic(id, 'receiver_ring_signal_received')
-        void nativeBridge?.markCallHandled({callId: id}).catch(() => {})
         if (!this.incomingRingGuard.acceptIncomingRing(id)) {
           this.space.sendCallSignal({t: 'busy', id})
           return
@@ -495,6 +494,8 @@ export class CallController {
     this.flipping = false
     clearTimeout(this.ringTimeout)
     stopRing()
+    vibrate(0)
+    this.acceptingCallId = null
     nativeBridge?.cancelCall()
     const s = this.state
     if (s.id) void nativeBridge?.markCallHandled({callId: s.id}).catch(() => {})
